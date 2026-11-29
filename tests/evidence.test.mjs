@@ -124,3 +124,16 @@ test("the modality table maps every Doc name to an Annotate cue, and EVIDENCE_FO
   for (const [code, name] of Object.entries(e.FUNCTION_NAMES)) assert.ok(doc.includes(`| ${code} | ${name} |`), code);
   assert.ok(doc.includes(example.split("\n")[0]), "the documented example is the sample file's first line");
 });
+
+test("a seek back to a short span's start is not taken as arrived while the player still reports the old end", () => {
+  const replay = { target: 4, stopAt: 4.2, before: 4.2 };
+  assert.equal(e.seekLanded({ ...replay, now: 4.2, waitedMs: 50 }), false, "the old end point just after the seek");
+  assert.equal(e.seekLanded({ ...replay, now: 4.2, waitedMs: 900 }), false, "and for as long as the reading has not moved");
+  assert.equal(e.seekLanded({ ...replay, now: 4.26, waitedMs: 100 }), false, "a player still running on from the old place");
+  assert.equal(e.seekLanded({ ...replay, now: 4.02, waitedMs: 50 }), true, "a reading inside the span");
+  assert.equal(e.seekLanded({ ...replay, now: 4.23, waitedMs: 400 }), true, "a new reading past the end after 300 ms: the span was missed and is stopped");
+  assert.equal(e.seekLanded({ ...replay, now: 4.2, waitedMs: 2001 }), true, "nothing is waited for longer than 2 s");
+  assert.equal(e.seekLanded({ now: 9.5, target: 4, stopAt: 4.2, before: 9.5, waitedMs: 100 }), false, "far from the target");
+  assert.equal(e.seekLanded({ now: 4.2, target: 4.2, stopAt: null, before: 4.21, waitedMs: 50 }), true, "the seek to the end after a stop");
+  assert.equal(e.seekLanded({ now: 12.1, target: 12, waitedMs: 50 }), true, "a seek without a stop");
+});

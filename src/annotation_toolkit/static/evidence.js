@@ -243,3 +243,16 @@ export function playRange(span, lengthMs) {
   if (end <= start) end = Math.min(start + 1000, limit);
   return { start: start / 1000, end: end / 1000 };
 }
+
+/**
+ * Whether a reading of the player (clip seconds) shows that our own seek to `target` has arrived. A player seeks
+ * asynchronously and can go on reporting where it was. When the seek goes back to the start of a span that stops at
+ * `stopAt`, a reading at or past `stopAt` is that old position, not an arrival: it is refused while it equals the
+ * reading before the seek (`before`), and in any case for the first 300 ms. After 2 s any reading is accepted.
+ */
+export function seekLanded({ now, target, stopAt = null, before = null, waitedMs }) {
+  if (waitedMs > 2000) return true;
+  if (Math.abs(now - target) >= 0.6) return false;
+  const pastStop = stopAt !== null && target < stopAt && now >= stopAt;
+  return !(pastStop && (waitedMs < 300 || (before !== null && Math.abs(now - before) < 0.0005)));
+}

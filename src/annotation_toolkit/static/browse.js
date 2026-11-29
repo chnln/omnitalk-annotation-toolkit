@@ -1082,15 +1082,16 @@ function youtubePlayer(stage, sources) {
 
 // Span playback for the open question. `adapter` is the player the page can control (the YouTube player or a local
 // <video>), in clip seconds; Drive has none. `loop` is kept while moving between questions.
-const spans = { adapter: null, active: null, stopAt: null, previous: null, target: null, targetAt: 0, pending: null, loop: false, ui: null, timer: null, drawn: null };
+const spans = { adapter: null, active: null, stopAt: null, previous: null, last: null, before: null, target: null, targetAt: 0, pending: null, loop: false, ui: null, timer: null, drawn: null };
 
 function resetSpans() {
   clearInterval(spans.timer);
-  Object.assign(spans, { adapter: null, active: null, stopAt: null, previous: null, target: null, pending: null, ui: null, timer: null, drawn: null });
+  Object.assign(spans, { adapter: null, active: null, stopAt: null, previous: null, last: null, before: null, target: null, pending: null, ui: null, timer: null, drawn: null });
 }
 
 /** Our own seek: the next readings are ignored until the player reports the new time (YouTube seeks asynchronously). */
 function spanSeek(t) {
+  spans.before = spans.last;
   spans.previous = null;
   spans.target = t;
   spans.targetAt = Date.now();
@@ -1125,9 +1126,10 @@ function seekClipTime(t) {
 function spanTick(now) {
   let landed = false;
   if (spans.target !== null) {
-    if (Math.abs(now - spans.target) < 0.6 || Date.now() - spans.targetAt > 2000) { spans.target = null; landed = true; }
-    else { drawSpans(spans.target); return null; }
+    if (E.seekLanded({ now, target: spans.target, stopAt: spans.stopAt, before: spans.before, waitedMs: Date.now() - spans.targetAt })) { spans.target = null; landed = true; }
+    else { spans.last = now; drawSpans(spans.target); return null; }
   }
+  spans.last = now;
   let moved = null;
   if (spans.stopAt !== null && (spans.previous !== null || landed)) {
     const previous = spans.previous;
