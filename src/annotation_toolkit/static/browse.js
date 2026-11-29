@@ -1135,9 +1135,12 @@ function spanTick(now) {
     const crossed = previous === null ? now >= spans.stopAt && now - spans.stopAt <= 2.5 : J.crossedClipEnd(previous, now, spans.stopAt);
     if (!crossed && previous !== null && (now < previous - 0.3 || now - previous > 2.5)) spans.stopAt = null;
     else if (crossed) {
-      if (spans.loop && spans.active) moved = spans.active.start;
+      const again = spans.loop && spans.active;
+      if (again) moved = spans.active.start;
       else { spans.adapter.pause(); moved = spans.stopAt; spans.stopAt = null; }
       spanSeek(moved);
+      // A local file that reached its own end has paused itself; a loop has to start it again.
+      if (again) spans.adapter.play();
     }
   }
   if (moved === null) spans.previous = now;
@@ -1202,7 +1205,13 @@ function renderEvidence(line, source, sources, dataset) {
   const ui = { scale, heads: [], segments: [], cards: [], replay: null, current: null };
   spans.ui = ui;
   const needsPlayer = () => toast(source === "drive" ? "Span playback needs the YouTube or local source; Drive's player cannot be controlled by this page." : "Choose the clip file, or switch to YouTube, to play spans.", true);
-  const rangeOf = (row, span) => ({ ...E.playRange(span, lengthMs), label: `Row ${row.position} · ${row.modality.name}` });
+  // False when the span starts at or after the clip end: nothing of it is inside the clip to play.
+  const playRow = (row, span) => {
+    const range = E.playRange(span, lengthMs);
+    if (!range) { toast("This span starts after the clip end, so there is nothing to play.", true); return false; }
+    playSpan({ ...range, label: `Row ${row.position} · ${row.modality.name}` });
+    return true;
+  };
   const original = (span) => (startMs === null ? "" : `Original video ${J.formatClock(E.toOriginalMs(startMs, span.startMs))}–${J.formatClock(E.toOriginalMs(startMs, span.endMs))}`);
   const groupClass = (row) => row.modality.group ?? "other";
 
@@ -1224,8 +1233,7 @@ function renderEvidence(line, source, sources, dataset) {
     const node = button("", (event) => {
       event?.stopPropagation?.();
       if (!playable) { needsPlayer(); return; }
-      playSpan(rangeOf(row, span));
-      onPlay?.();
+      if (playRow(row, span)) onPlay?.();
     }, `ev-seg ${groupClass(row)}${outside ? " outside" : ""}`);
     const place = E.placeSpan(span, scale);
     node.style.left = `${place.left}%`;
@@ -1243,7 +1251,7 @@ function renderEvidence(line, source, sources, dataset) {
     card.dataset.row = String(row.position);
     const head = el("div", "ev-row-head");
     const first = row.spans[0];
-    const play = button("▶", () => (playable ? playSpan(rangeOf(row, first)) : needsPlayer()), "ev-play");
+    const play = button("▶", () => (playable ? playRow(row, first) : needsPlayer()), "ev-play");
     play.disabled = !first;
     play.title = !first ? "This row has no readable span" : playable ? (row.spans.length > 1 ? "Play this row's first span; each bar plays its own" : "Play this row's span") : "Span playback needs the YouTube or local source";
     play.setAttribute("aria-label", `Play row ${row.position}`);

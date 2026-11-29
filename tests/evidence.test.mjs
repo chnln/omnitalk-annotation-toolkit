@@ -99,6 +99,10 @@ test("clip time converts to original time, and spans past the clip end are outsi
   assert.equal(e.placeSpan({ startMs: 26300, endMs: 26300 }, 26300).width, 0.6, "a span at the very end stays visible");
   assert.deepEqual(e.playRange({ startMs: 25000, endMs: 26900 }, length), { start: 25, end: 26.3 }, "playback stops at the clip end");
   assert.deepEqual(e.playRange({ startMs: 4000, endMs: 4000 }, length), { start: 4, end: 5 }, "a span without length plays one second");
+  assert.deepEqual(e.playRange({ startMs: 26000, endMs: 26000 }, length), { start: 26, end: 26.3 }, "the one second does not run past the clip end");
+  assert.equal(e.playRange({ startMs: 26300, endMs: 28000 }, length), null, "a span that starts at the clip end has nothing to play");
+  assert.equal(e.playRange({ startMs: 30000, endMs: 32000 }, length), null, "nor one that starts after it");
+  assert.deepEqual(e.playRange({ startMs: 30000, endMs: 32000 }, null), { start: 30, end: 32 }, "without a clip length the span plays as written");
   const record = e.parseEvidenceJsonl(line({ question_id: "Z_Q1", evidence_annotations: [{ modality: "Gaze", evidence_description: "d", evidence_spans: [{ start: "00:00:03.000", end: "00:00:07.250" }] }] })).records[0];
   assert.equal(e.timelineScaleMs(record, null), 7250);
   assert.equal(e.timelineScaleMs(record, 26300), 26300);

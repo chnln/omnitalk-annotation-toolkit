@@ -232,12 +232,14 @@ export function spansOutsideClips(parsed, qaLines) {
 
 /**
  * Playback range of a span in clip seconds, kept inside the clip: a span that runs past the clip end stops at it,
- * and a span with no length left inside the clip plays one second.
+ * and a span without length plays one second, or up to the clip end if that is nearer. A span that starts at or
+ * after the clip end has nothing to play: null.
  */
 export function playRange(span, lengthMs) {
   const limit = lengthMs ?? Infinity;
-  const start = Math.max(0, Math.min(span.startMs, limit));
+  if (span.startMs >= limit) return null;
+  const start = Math.max(0, span.startMs);
   let end = Math.min(span.endMs, limit);
-  if (end <= start) end = start + 1000;
+  if (end <= start) end = Math.min(start + 1000, limit);
   return { start: start / 1000, end: end / 1000 };
 }
