@@ -180,7 +180,7 @@ body[data-view="browse"] [data-view-only="annotate"], body:not([data-view="brows
 /* Evidence annotations: a timeline under the player and one card per row beside it. Times are clip time. */
 .line-badge.evidence { background:var(--green-wash); color:var(--green-dark) }
 .browse-filters #browse-evidence-filter { grid-column:1/-1 }
-.browse-top.has-evidence > .browse-video { position:sticky; top:12px; z-index:1; background:white }
+.browse-top.has-evidence > .browse-video { position:sticky; top:12px; z-index:1; background:white; max-height:calc(100dvh - 100px); overflow-y:auto; overscroll-behavior:contain }
 .browse-top.has-evidence .browse-stage { max-height:min(420px, 42vh) }
 .evidence-strip { margin-top:12px; display:grid; gap:5px }
 .evidence-strip-head { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px }
@@ -221,4 +221,4 @@ body[data-view="browse"] [data-view-only="annotate"], body:not([data-view="brows
 .ev-fn { display:inline-flex; gap:5px; align-items:baseline; border:1px solid #d6e1f0; background:#f3f7fc; color:#35424b; border-radius:6px; padding:1px 7px; font-size:11px }
 .ev-fn strong { font-size:10px; color:#3c6fa0 }
 .ev-fn.unknown { border-style:dashed; border-color:#c8cfd3; background:none; color:#6f7b84 }
-@media(max-width:1060px) { .browse-top.has-evidence > .browse-video { position:static } }
+@media(max-width:1060px) { .browse-top.has-evidence > .browse-video { position:static; max-height:none; overflow:visible } }

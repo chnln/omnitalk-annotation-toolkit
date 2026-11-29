@@ -310,7 +310,7 @@ function evidenceReport() {
   const join = E.joinEvidence(parsed, dataset.lines);
   lines.push(`${join.matched.length} of ${parsed.records.length} question_ids match ${dataset.name} (${plural(join.qaQuestions, "question")} there; ids are compared exactly).`);
   if (join.unmatched.length) {
-    lines.push(`Not in ${dataset.name}: ${listIds(join.unmatched.map((item) => item.question_id))}.`);
+    lines.push(`Not in ${dataset.name}: ${join.unmatched.map((item) => item.question_id).join(", ")}.`);
     const similar = join.unmatched.filter((item) => item.similar);
     if (similar.length) lines.push(`Differ only in case, “-” or “_”: ${listIds(similar.map((item) => `${item.question_id} ≈ ${item.similar}`), 10)}. Ids are not changed; fix them in the file if they are the same question.`);
   }
@@ -1042,7 +1042,7 @@ function youtubePlayer(stage, sources) {
       session.aligned = true;
       if (now < start && start - now < 1.5) { session.player.seekTo(start, true); now = start; }
     }
-    const moved = spans.adapter === session.adapter ? spanTick(now - start, playing) : null;
+    const moved = spans.adapter === session.adapter ? spanTick(now - start) : null;
     if (moved !== null) now = start + moved;
     else if (playing && end !== null && J.crossedClipEnd(session.previous, now, end)) {
       session.player.pauseVideo();
@@ -1120,17 +1120,21 @@ function seekClipTime(t) {
 /**
  * Called by the player's 50 ms poll with the clip time: stops (or loops) the active span at its end, drops the stop
  * when the viewer moves the player elsewhere, and draws the playhead. Returns the clip time it moved to, or null.
+ * The player's state is not consulted: YouTube can report "buffering" while its time already moves on.
  */
-function spanTick(now, playing) {
+function spanTick(now) {
+  let landed = false;
   if (spans.target !== null) {
-    if (Math.abs(now - spans.target) < 0.6 || Date.now() - spans.targetAt > 2000) spans.target = null;
+    if (Math.abs(now - spans.target) < 0.6 || Date.now() - spans.targetAt > 2000) { spans.target = null; landed = true; }
     else { drawSpans(spans.target); return null; }
   }
   let moved = null;
-  if (spans.stopAt !== null && spans.previous !== null) {
+  if (spans.stopAt !== null && (spans.previous !== null || landed)) {
     const previous = spans.previous;
-    if (now < previous - 0.3 || now - previous > (playing ? 2.5 : 0.3)) spans.stopAt = null;
-    else if (playing && J.crossedClipEnd(previous, now, spans.stopAt)) {
+    // A very short span can already be over on the first reading after the seek lands.
+    const crossed = previous === null ? now >= spans.stopAt && now - spans.stopAt <= 2.5 : J.crossedClipEnd(previous, now, spans.stopAt);
+    if (!crossed && previous !== null && (now < previous - 0.3 || now - previous > 2.5)) spans.stopAt = null;
+    else if (crossed) {
       if (spans.loop && spans.active) moved = spans.active.start;
       else { spans.adapter.pause(); moved = spans.stopAt; spans.stopAt = null; }
       spanSeek(moved);
@@ -1171,7 +1175,7 @@ function localSpanPlayer(video) {
   };
   spans.adapter = adapter;
   video.addEventListener("loadedmetadata", () => { if (spans.adapter === adapter) startPendingSpan(); });
-  spans.timer = setInterval(() => { if (spans.adapter === adapter && adapter.ready()) spanTick(video.currentTime, !video.paused && !video.ended); }, 50);
+  spans.timer = setInterval(() => { if (spans.adapter === adapter && adapter.ready()) spanTick(video.currentTime); }, 50);
 }
 
 const spanText = (span) => `${J.formatClock(span.startMs)}–${J.formatClock(span.endMs)}`;
