@@ -7,7 +7,8 @@ body[data-view="browse"] [data-view-only="annotate"], body:not([data-view="brows
 
 /* body is a fixed-height flex column that does not scroll (styles.css), so the Browse view scrolls itself. */
 .browse-view { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain }
-.browse-main { padding-bottom:18px }
+/* main scrolls itself in the Annotate layout (styles.css); here .browse-view does, so sticky columns stick to it. */
+.browse-main { padding-bottom:18px; overflow:visible }
 .browse-view.is-dragging .browse-main { outline:2px dashed #9cc3b4; outline-offset:-10px; border-radius:14px }
 .browse-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 18px; background:white; border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:16px }
 .browse-toolbar-group { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0 }
@@ -175,3 +176,49 @@ body[data-view="browse"] [data-view-only="annotate"], body:not([data-view="brows
 .clip-track-playhead { position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:#35424b }
 .clip-track-labels { display:flex; justify-content:space-between; gap:8px; font-size:9px; color:#98a3a9 }
 .clip-track-caption { font-family:var(--sans); color:#8a949c }
+
+/* Evidence annotations: a timeline under the player and one card per row beside it. Times are clip time. */
+.line-badge.evidence { background:var(--green-wash); color:var(--green-dark) }
+.browse-filters #browse-evidence-filter { grid-column:1/-1 }
+.browse-top.has-evidence > .browse-video { position:sticky; top:12px; z-index:1; background:white; max-height:calc(100dvh - 100px); overflow-y:auto; overscroll-behavior:contain }
+.browse-top.has-evidence .browse-stage { max-height:min(420px, 42vh) }
+.evidence-strip { margin-top:12px; display:grid; gap:5px }
+.evidence-strip-head { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px }
+.evidence-strip-head .form-label { margin:0 auto 0 0 }
+.ev-mod { border-radius:10px; padding:1px 8px; font-size:11px; font-weight:600; background:#eef1f1; color:#6f7b84; white-space:nowrap }
+.ev-mod.audio { background:#f0ecf8; color:#5f4b94 }
+.ev-mod.visual { background:var(--green-wash); color:var(--green-dark) }
+.ev-track { position:relative; border-radius:5px; background:#e9eeed; cursor:pointer }
+.ev-track.is-static { cursor:default }
+.ev-overview { display:grid; gap:2px; padding:4px 0; overflow:hidden }
+.ev-lane { position:relative }
+.ev-row-track { height:11px; margin:6px 0 2px; overflow:hidden }
+.ev-seg { position:absolute; top:0; bottom:0; min-width:3px; padding:0; border:0; border-radius:3px; background:#a0a9ae; cursor:pointer }
+.ev-seg.audio { background:#8a76c0 }
+.ev-seg.visual { background:#5fa58f }
+.ev-seg.outside { background-image:repeating-linear-gradient(135deg, transparent 0 3px, #cb756099 3px 6px); box-shadow:inset 0 0 0 1px #cb7560 }
+.ev-seg.is-now { box-shadow:0 0 0 2px #35424b; z-index:1 }
+.ev-track.is-static .ev-seg { cursor:help }
+.ev-playhead { position:absolute; top:0; bottom:0; width:2px; margin-left:-1px; background:#35424b; pointer-events:none; z-index:2 }
+.ev-controls { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin-top:2px }
+.ev-controls .ev-replay { padding:5px 11px; font-size:11px }
+.ev-controls .ev-loop { grid-column:auto }
+.ev-current { font-size:11px; color:#56616d }
+.ev-needs-player { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; border:1px solid #f0e0b8; background:#fffaf0; color:#93701f; border-radius:8px; padding:8px 12px; font-size:12px }
+.ev-needs-player .button { padding:5px 11px; font-size:11px }
+.ev-rows { display:grid; gap:8px; margin-top:6px }
+.ev-row { border:1px solid #edf0f1; border-radius:8px; padding:8px 10px; background:white }
+.ev-row.speech { background:#fbfcfc }
+.ev-row.is-now { border-color:#9cc3b4; background:#f6fbf9 }
+.ev-row-head { display:flex; flex-wrap:wrap; align-items:center; gap:5px 8px; font-size:11px }
+.ev-play { border:1px solid #cfe2da; background:var(--green-wash); color:var(--green-dark); border-radius:5px; padding:0 7px; font-size:10px; line-height:18px }
+.ev-play:hover:not(:disabled) { border-color:var(--green) }
+.ev-row-number { font-size:10px; color:#8b959f }
+.ev-times { font-size:11px; color:#56616d; overflow-wrap:anywhere }
+.ev-desc { font-size:12px; line-height:1.55; color:#35424b; margin-top:2px }
+.ev-desc.empty { color:#a0a9ae }
+.ev-functions { display:flex; flex-wrap:wrap; gap:5px; margin-top:5px }
+.ev-fn { display:inline-flex; gap:5px; align-items:baseline; border:1px solid #d6e1f0; background:#f3f7fc; color:#35424b; border-radius:6px; padding:1px 7px; font-size:11px }
+.ev-fn strong { font-size:10px; color:#3c6fa0 }
+.ev-fn.unknown { border-style:dashed; border-color:#c8cfd3; background:none; color:#6f7b84 }
+@media(max-width:1060px) { .browse-top.has-evidence > .browse-video { position:static; max-height:none; overflow:visible } }

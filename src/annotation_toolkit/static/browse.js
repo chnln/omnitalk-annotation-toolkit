@@ -3,9 +3,10 @@
  * reads or writes the Annotate view's project storage. Format rules live in jsonl.js.
  */
 import * as J from "./jsonl.js";
+import * as E from "./evidence.js";
 
 const $ = (id) => document.getElementById(id);
-export const BROWSE_KEYS = { datasets: "omnitalk.browse.datasets.v1", prefs: "omnitalk.browse.prefs.v1", drive: "omnitalk.browse.drive.v1" };
+export const BROWSE_KEYS = { datasets: "omnitalk.browse.datasets.v1", prefs: "omnitalk.browse.prefs.v1", drive: "omnitalk.browse.drive.v1", evidence: "omnitalk.browse.evidence.v1" };
 /** Characters the Browse keys may use together, so the Annotate view keeps most of the browser's ~5 MB quota. */
 export const STORAGE_BUDGET = 1_500_000;
 const SOURCES = { drive: "Drive", youtube: "YouTube", local: "Local file" };
@@ -15,10 +16,14 @@ let datasets = [];
 let activeId = null;
 let prefs = { view: "annotate", tab: "questions", hide_answers: false, active_id: null, sources: {} };
 let drive = { map: {}, name: "", imported_at: null };
+// One evidence annotation file for all QA files, joined to the open one by question_id. The text is stored as read.
+const NO_EVIDENCE = { name: "", imported_at: null, text: "", parsed: null };
+let evidence = NO_EVIDENCE;
+let evidenceStamp = 0; // changes on every import or clear, so the player and the evidence panel are rebuilt
 const localClips = new Map(); // video_clip_id -> { name, url }; object URLs only live as long as this page
 const history = new Map(); // dataset ID -> [{ index, raw }], most recent last; not saved
 const selection = new Map(); // dataset ID -> selected line index
-const filters = { query: "", scenario: "", status: "" };
+const filters = { query: "", scenario: "", status: "", evidence: "" };
 let validation = { problems: [], summary: { lines: 0, errorLines: 0, warningLines: 0, byRule: {} } };
 let storageBlocked = false;
 let datasetsUnsaved = ""; // the warning to keep showing while the QA files on this page are newer than the stored copy
@@ -148,6 +153,13 @@ function restore() {
     }
   } catch { /* An unreadable mapping is left untouched; import it again. */ }
   try {
+    const raw = readKey(BROWSE_KEYS.evidence);
+    if (raw) {
+      const value = JSON.parse(raw);
+      if (typeof value?.text === "string" && value.text) evidence = { name: String(value.name ?? ""), imported_at: value.imported_at ?? null, text: value.text, parsed: E.parseEvidenceJsonl(value.text) };
+    }
+  } catch { /* An unreadable evidence entry is left untouched; import the file again. */ }
+  try {
     const raw = readKey(BROWSE_KEYS.datasets);
     if (raw) {
       const value = JSON.parse(raw);
@@ -210,8 +222,12 @@ async function importFiles(fileList, { localFallback = null } = {}) {
   if (jsonl.length) {
     if (jsonl.some((file) => file.size > 20 * 1024 * 1024) && !await confirmAction("Import a large file?", "A selected file is larger than 20 MB. Browse keeps QA files in browser storage, which usually holds only a few MB.", "Read files")) return;
     const fresh = [];
-    for (const file of jsonl) {
-      const parsed = J.parseJsonl(await file.text());
+    const texts = new Map();
+    for (const file of jsonl) texts.set(file, await file.text());
+    // An evidence annotation file is recognised by its shape and joined to the QA files instead of opening as one.
+    const evidenceFiles = jsonl.filter((file) => E.looksLikeEvidence(texts.get(file)));
+    for (const file of jsonl.filter((item) => !evidenceFiles.includes(item))) {
+      const parsed = J.parseJsonl(texts.get(file));
       if (!parsed.lines.length) { report.push(`${file.name}: no lines to import; skipped.`); error = true; continue; }
       fresh.push({ id: globalThis.crypto.randomUUID(), name: uniqueName(file.name), imported_at: new Date().toISOString(), eol: parsed.eol, lines: parsed.lines, style: J.detectStyle(parsed.lines) });
       report.push(fileReport(fresh.at(-1).name, parsed));
@@ -228,6 +244,13 @@ async function importFiles(fileList, { localFallback = null } = {}) {
       clearFilters();
       savePrefs();
       if (fresh.length > 1) report.push(`Loaded ${fresh.length} files; use the file selector to switch between them.`);
+    }
+    if (evidenceFiles.length) {
+      const [file, ...rest] = evidenceFiles;
+      const result = importEvidence(file.name, texts.get(file));
+      report.push(...result.report);
+      if (result.error) error = true;
+      if (rest.length) { report.push(`Only one evidence file is kept at a time; skipped ${rest.map((item) => item.name).join(", ")}.`); error = true; }
     }
   }
   for (const file of mappings) {
@@ -251,6 +274,51 @@ async function importDrive(file) {
   if (result.skipped.length) parts.push(`skipped ${result.skipped.length} ${result.skipped.length === 1 ? "entry" : "entries"} that are not .mp4 files or have no valid ID (${result.skipped.slice(0, 5).join(", ")}${result.skipped.length > 5 ? ", …" : ""})`);
   if (result.duplicates.length) parts.push(`listed more than once, last ID used: ${result.duplicates.join(", ")}`);
   return parts.join(" · ");
+}
+
+/** Store an evidence file (replacing the previous one) and describe how it joins the open QA file. */
+function importEvidence(name, text) {
+  const parsed = E.parseEvidenceJsonl(text);
+  if (!parsed.records.length) return { error: true, report: [`${name}: no evidence record found (${plural(parsed.read, "line")} read, none with a question_id and an evidence_annotations list); nothing was changed.`] };
+  const next = { name, imported_at: new Date().toISOString(), text };
+  if (!writeKey(BROWSE_KEYS.evidence, next, { soft: true })) {
+    return { error: true, report: [storageBlocked ? `${name}: not imported; saving is paused (see the warning above).` : `${name}: not imported; it does not fit in the browser space set aside for Browse. Remove a QA file first.`] };
+  }
+  const replaced = evidence.parsed && evidence.name ? evidence.name : "";
+  evidence = { ...next, parsed };
+  evidenceStamp += 1;
+  const lines = evidenceReport();
+  if (replaced) lines.push(`Replaced the evidence file ${replaced}.`);
+  return { error: parsed.invalid.length > 0 || parsed.duplicates.length > 0, report: lines };
+}
+
+const listIds = (ids, limit = 40) => `${ids.slice(0, limit).join(", ")}${ids.length > limit ? `, … ${ids.length - limit} more` : ""}`;
+
+/** Lines for the import report: what was read, what is not valid, and how the ids join the open QA file. */
+function evidenceReport() {
+  const { parsed, name } = evidence;
+  if (!parsed) return [];
+  const dataset = current();
+  const parts = [`Evidence annotations ${name}: ${plural(parsed.read, "line")} read`, `${parsed.records.length} ${parsed.records.length === 1 ? "question" : "questions"}`];
+  parts.push(parsed.invalid.length ? `${parsed.invalid.length} not valid: ${parsed.invalid.slice(0, 8).map((item) => `line ${item.number} (${item.error})`).join("; ")}${parsed.invalid.length > 8 ? "; …" : ""}` : "0 not valid");
+  if (parsed.duplicates.length) parts.push(`question_id listed again, first line used: ${parsed.duplicates.map((item) => `${item.question_id} on line ${item.number}`).join(", ")}`);
+  const lines = [parts.join(" · ")];
+  if (!dataset) {
+    lines.push("No QA file is open; questions are matched by question_id when you open one.");
+    return lines;
+  }
+  const join = E.joinEvidence(parsed, dataset.lines);
+  lines.push(`${join.matched.length} of ${parsed.records.length} question_ids match ${dataset.name} (${plural(join.qaQuestions, "question")} there; ids are compared exactly).`);
+  if (join.unmatched.length) {
+    lines.push(`Not in ${dataset.name}: ${join.unmatched.map((item) => item.question_id).join(", ")}.`);
+    const similar = join.unmatched.filter((item) => item.similar);
+    if (similar.length) lines.push(`Differ only in case, “-” or “_”: ${listIds(similar.map((item) => `${item.question_id} ≈ ${item.similar}`), 10)}. Ids are not changed; fix them in the file if they are the same question.`);
+  }
+  const problems = parsed.records.filter((record) => record.problems.length);
+  if (problems.length) lines.push(`${plural(problems.reduce((total, record) => total + record.problems.length, 0), "problem")} in the rows of ${plural(problems.length, "question")} (${listIds(problems.map((record) => record.question_id), 10)}); each question lists its own.`);
+  const outside = E.spansOutsideClips(parsed, dataset.lines);
+  if (outside.length) lines.push(`${plural(outside.length, "span")} ${outside.length === 1 ? "reaches" : "reach"} past the clip end: ${listIds(outside.map((item) => `${item.question_id} row ${item.row}`), 10)}.`);
+  return lines;
 }
 
 function addLocalClips(files, fallbackClip) {
@@ -405,7 +473,16 @@ function renderSources() {
   $("browse-drive-status").title = drive.name ? `From ${drive.name}` : "";
   $("browse-drive-clear").hidden = !count;
   $("browse-local-status").textContent = localClips.size ? `${plural(localClips.size, "local clip")} (until reload)` : "No local clips";
+  const records = evidence.parsed?.records.length ?? 0;
+  const inFile = dataset && evidence.parsed ? E.joinEvidence(evidence.parsed, dataset.lines).matched.length : 0;
+  $("browse-evidence-status").textContent = evidence.parsed ? `Evidence: ${plural(records, "question")}${dataset ? ` · ${inFile} in this file` : ""}` : "No evidence file";
+  $("browse-evidence-status").title = evidence.name ? `From ${evidence.name}` : "";
+  $("browse-evidence-clear").hidden = !evidence.parsed;
 }
+
+/** The evidence record of a QA line, joined by exact question_id. */
+const evidenceFor = (line) => (evidence.parsed && typeof line?.data?.question_id === "string" ? evidence.parsed.byId.get(line.data.question_id) ?? null : null);
+const EVIDENCE_FILTERS = { "": "With or without evidence", with: "With evidence", without: "Without evidence" };
 
 function renderFilters() {
   $("browse-scenario").replaceChildren(...[["", "All scenarios"], ...J.SCENARIO_NAMES.map((name) => [name, name])].map(([value, label]) => {
@@ -418,6 +495,14 @@ function renderFilters() {
     option.value = value;
     return option;
   }));
+  $("browse-evidence-filter").replaceChildren(...Object.entries(EVIDENCE_FILTERS).map(([value, label]) => {
+    const option = el("option", "", label);
+    option.value = value;
+    return option;
+  }));
+  $("browse-evidence-filter").hidden = !evidence.parsed;
+  if (!evidence.parsed) filters.evidence = "";
+  $("browse-evidence-filter").value = filters.evidence;
   $("browse-search").value = filters.query;
   $("browse-scenario").value = filters.scenario;
   $("browse-status").value = filters.status;
@@ -425,7 +510,7 @@ function renderFilters() {
   $("browse-view").classList.toggle("answers-hidden", !!prefs.hide_answers);
 }
 
-function clearFilters() { Object.assign(filters, { query: "", scenario: "", status: "" }); }
+function clearFilters() { Object.assign(filters, { query: "", scenario: "", status: "", evidence: "" }); }
 
 function renderSummary() {
   const { summary } = validation;
@@ -465,7 +550,8 @@ function lineBadges(line, problems) {
 function renderList({ reselect = false } = {}) {
   const dataset = current();
   if (!dataset) { $("browse-list").replaceChildren(); return false; }
-  const matching = J.filterLines(dataset.lines, validation.problems, filters);
+  const matching = J.filterLines(dataset.lines, validation.problems, filters)
+    .filter((lineIndex) => !filters.evidence || (filters.evidence === "with") === !!evidenceFor(dataset.lines[lineIndex]));
   const before = currentIndex();
   let index = before;
   if (index === null || (reselect && !matching.includes(index))) {
@@ -487,6 +573,12 @@ function renderList({ reselect = false } = {}) {
     const text = el("span", "browse-item-text", line.data === undefined ? line.raw.slice(0, 120) : String(data.question ?? "").slice(0, 160));
     const badges = el("span", "browse-item-badges");
     badges.append(...lineBadges(line, validation.problems[lineIndex] ?? []));
+    const record = evidenceFor(line);
+    if (record) {
+      const badge = el("span", "line-badge evidence", `Evidence · ${record.rows.length}`);
+      badge.title = `${plural(record.rows.length, "evidence row")} in ${evidence.name}`;
+      badges.append(badge);
+    }
     item.append(title, meta, text, badges);
     item.addEventListener("click", () => select(lineIndex));
     return item;
@@ -584,6 +676,9 @@ function renderDetail() {
   else {
     const fields = fieldEditors(data);
     qa.append(...fields.qa);
+    const panel = el("div", "browse-field field-evidence");
+    panel.id = "browse-evidence";
+    qa.append(panel);
     body.append(...fields.info);
   }
   top.append(video, qa);
@@ -764,6 +859,7 @@ function chosenSource(dataset, line, sources) {
 function stopVideo() {
   const box = $("browse-video");
   closeYouTube();
+  resetSpans();
   box?.querySelector?.("video")?.pause?.();
   box?.querySelector(".browse-stage")?.replaceChildren();
   videoKey = null;
@@ -776,10 +872,13 @@ function renderVideo() {
   if (!box || !dataset || !line || document.body.dataset.view !== "browse") return;
   const sources = availableSources(line);
   const source = chosenSource(dataset, line, sources);
-  const key = JSON.stringify([source, sources.driveId, sources.yt?.embed, sources.local?.url, line.data === undefined]);
+  const data = line.data ?? {};
+  const key = JSON.stringify([source, sources.driveId, sources.yt?.embed, sources.local?.url, line.data === undefined,
+    evidenceStamp, data.question_id, data.start_time, data.end_time, data.duration]);
   if (key === videoKey) return;
   videoKey = key;
   closeYouTube();
+  resetSpans();
   const tabs = el("div", "source-switch");
   tabs.setAttribute("role", "radiogroup");
   tabs.setAttribute("aria-label", "Video source");
@@ -809,6 +908,7 @@ function renderVideo() {
     video.src = sources.local.url;
     video.setAttribute("aria-label", `Local clip ${sources.local.name}`);
     stage.append(video);
+    localSpanPlayer(video);
   } else {
     const message = el("div", "stage-message");
     message.append(el("p", "", `No local file for ${sources.clip || "this clip"} yet.`), button(`Choose ${sources.clip || "clip"}.mp4`, () => pickLocal(sources.clip)));
@@ -822,7 +922,8 @@ function renderVideo() {
   }
   if (sources.driveId) links.append(link("Open in Drive ↗", J.driveViewUrl(sources.driveId)));
   if (sources.local) links.append(el("span", "browse-note", `Local: ${sources.local.name}`));
-  box.replaceChildren(...[tabs, stage, clipBar, links, el("p", "browse-note video-help", SOURCE_HELP[source])].filter(Boolean));
+  const strip = renderEvidence(line, source, sources, dataset);
+  box.replaceChildren(...[tabs, stage, clipBar, strip, links, el("p", "browse-note video-help", SOURCE_HELP[source])].filter(Boolean));
 }
 
 /* ---------- YouTube: clip range on a bar, pause at end_time ---------- */
@@ -868,6 +969,7 @@ function youtubePlayer(stage, sources) {
   const bar = el("div", "clip-bar");
   const play = button(end === null ? "Play from start_time" : "Play clip", () => {
     if (!session.ready) return;
+    spans.stopAt = null;
     session.previous = null;
     session.aligned = true;
     session.player.seekTo(start, true);
@@ -887,7 +989,7 @@ function youtubePlayer(stage, sources) {
     return node;
   };
   const seekOn = (node, from, to) => {
-    const go = (seconds) => { if (session.ready) { session.previous = null; session.aligned = true; session.player.seekTo(Math.min(Math.max(seconds, from()), to()), true); } };
+    const go = (seconds) => { if (session.ready) { spans.stopAt = null; session.previous = null; session.aligned = true; session.player.seekTo(Math.min(Math.max(seconds, from()), to()), true); } };
     node.addEventListener("click", (event) => {
       const box = node.getBoundingClientRect();
       if (box.width > 0 && to() > from()) go(from() + ((event.clientX - box.left) / box.width) * (to() - from()));
@@ -920,6 +1022,14 @@ function youtubePlayer(stage, sources) {
 
   const session = { player: null, ready: false, previous: null, aligned: false, duration: 0, timer: null };
   ytSession = session;
+  // Evidence spans play through this player in clip seconds (0 = start_time).
+  session.adapter = {
+    ready: () => ytSession === session && session.ready,
+    seek: (t) => { session.previous = null; session.aligned = true; session.player.seekTo(start + t, true); },
+    play: () => session.player.playVideo(),
+    pause: () => session.player.pauseVideo(),
+  };
+  spans.adapter = session.adapter;
   const percent = (value) => `${Math.min(100, Math.max(0, value * 100)).toFixed(3)}%`;
   const tick = () => {
     if (ytSession !== session || !session.ready) return;
@@ -932,7 +1042,10 @@ function youtubePlayer(stage, sources) {
       session.aligned = true;
       if (now < start && start - now < 1.5) { session.player.seekTo(start, true); now = start; }
     }
-    if (playing && end !== null && J.crossedClipEnd(session.previous, now, end)) {
+    const moved = spans.adapter === session.adapter ? spanTick(now - start) : null;
+    if (moved !== null) now = start + moved;
+    // While a span seek is still on its way the player can report its old place; that is not a run past the clip end.
+    else if (spans.target === null && playing && end !== null && J.crossedClipEnd(session.previous, now, end)) {
       session.player.pauseVideo();
       session.player.seekTo(end, true);
       now = end;
@@ -957,12 +1070,277 @@ function youtubePlayer(stage, sources) {
       session.ready = true;
       play.disabled = false;
       tick();
+      if (spans.adapter === session.adapter) startPendingSpan();
     } } });
     session.timer = setInterval(tick, 50);
   }).catch(() => {
     if (ytSession === session) readout.textContent = "The clip bar could not load; the player above still works, but it will not pause at end_time.";
   });
   return bar;
+}
+
+/* ---------- Evidence annotations: timeline, rows and span playback ---------- */
+
+// Span playback for the open question. `adapter` is the player the page can control (the YouTube player or a local
+// <video>), in clip seconds; Drive has none. `loop` is kept while moving between questions.
+const spans = { adapter: null, active: null, stopAt: null, previous: null, last: null, before: null, target: null, targetAt: 0, pending: null, loop: false, ui: null, timer: null, drawn: null };
+
+function resetSpans() {
+  clearInterval(spans.timer);
+  Object.assign(spans, { adapter: null, active: null, stopAt: null, previous: null, last: null, before: null, target: null, pending: null, ui: null, timer: null, drawn: null });
+}
+
+/** Our own seek: the next readings are ignored until the player reports the new time (YouTube seeks asynchronously). */
+function spanSeek(t) {
+  spans.before = spans.last;
+  spans.previous = null;
+  spans.target = t;
+  spans.targetAt = Date.now();
+  spans.adapter.seek(t);
+}
+
+/** Play a span ({ start, end } clip seconds) from its start and stop, or loop, at its end; waits for a loading player. */
+function playSpan(span) {
+  spans.active = span;
+  updateSpanControls();
+  if (!spans.adapter) return;
+  if (!spans.adapter.ready()) { spans.pending = span; return; }
+  spans.pending = null;
+  spans.stopAt = span.end;
+  spanSeek(span.start);
+  spans.adapter.play();
+}
+function startPendingSpan() { if (spans.pending) playSpan(spans.pending); }
+
+/** A click on an empty part of a bar: move there and keep playing or paused, without a stop at a span end. */
+function seekClipTime(t) {
+  if (!spans.adapter?.ready()) return;
+  spans.stopAt = null;
+  spanSeek(t);
+}
+
+/**
+ * Called by the player's 50 ms poll with the clip time: stops (or loops) the active span at its end, drops the stop
+ * when the viewer moves the player elsewhere, and draws the playhead. Returns the clip time it moved to, or null.
+ * The player's state is not consulted: YouTube can report "buffering" while its time already moves on.
+ */
+function spanTick(now) {
+  let landed = false;
+  if (spans.target !== null) {
+    if (E.seekLanded({ now, target: spans.target, stopAt: spans.stopAt, before: spans.before, waitedMs: Date.now() - spans.targetAt })) { spans.target = null; landed = true; }
+    else { spans.last = now; drawSpans(spans.target); return null; }
+  }
+  spans.last = now;
+  let moved = null;
+  if (spans.stopAt !== null && (spans.previous !== null || landed)) {
+    const previous = spans.previous;
+    // A very short span can already be over on the first reading after the seek lands.
+    const crossed = previous === null ? now >= spans.stopAt && now - spans.stopAt <= 2.5 : J.crossedClipEnd(previous, now, spans.stopAt);
+    if (!crossed && previous !== null && (now < previous - 0.3 || now - previous > 2.5)) spans.stopAt = null;
+    else if (crossed) {
+      const again = spans.loop && spans.active;
+      if (again) moved = spans.active.start;
+      else { spans.adapter.pause(); moved = spans.stopAt; spans.stopAt = null; }
+      spanSeek(moved);
+      // A local file that reached its own end has paused itself; a loop has to start it again.
+      if (again) spans.adapter.play();
+    }
+  }
+  if (moved === null) spans.previous = now;
+  drawSpans(moved ?? now);
+  return moved;
+}
+
+const percentOf = (ms, scale) => `${Math.min(100, Math.max(0, (ms / scale) * 100)).toFixed(3)}%`;
+
+function drawSpans(now) {
+  const ui = spans.ui;
+  if (!ui || (spans.drawn !== null && Math.abs(spans.drawn - now) < 0.005)) return;
+  spans.drawn = now;
+  const ms = now * 1000;
+  const on = (span) => span.startMs <= ms + 1 && ms <= Math.max(span.endMs, span.startMs + 300);
+  for (const head of ui.heads) { head.style.left = percentOf(ms, ui.scale); head.hidden = false; }
+  for (const item of ui.segments) item.node.classList.toggle("is-now", on(item.span));
+  for (const item of ui.cards) item.node.classList.toggle("is-now", item.row.spans.some(on));
+}
+
+function updateSpanControls() {
+  const ui = spans.ui;
+  if (!ui?.current) return;
+  ui.replay.disabled = !spans.active;
+  ui.current.textContent = spans.active ? `${spans.active.label} · ${J.formatClock(spans.active.start * 1000)}–${J.formatClock(spans.active.end * 1000)}` : "Click a bar to play its span.";
+}
+
+/** A plain <video> of the clip file: clip time is file time. */
+function localSpanPlayer(video) {
+  const adapter = {
+    ready: () => video.readyState >= 1,
+    seek: (t) => { video.currentTime = t; },
+    play: () => { video.play()?.catch?.(() => {}); },
+    pause: () => video.pause(),
+  };
+  spans.adapter = adapter;
+  video.addEventListener("loadedmetadata", () => { if (spans.adapter === adapter) startPendingSpan(); });
+  spans.timer = setInterval(() => { if (spans.adapter === adapter && adapter.ready()) spanTick(video.currentTime); }, 50);
+}
+
+const spanText = (span) => `${J.formatClock(span.startMs)}–${J.formatClock(span.endMs)}`;
+
+/**
+ * Evidence for the shown question: the rows go beside the player (in #browse-evidence), the timeline of all rows and
+ * the span controls under it (returned). Bars are in clip time; on Drive they only show where the evidence is.
+ */
+function renderEvidence(line, source, sources, dataset) {
+  const panel = $("browse-evidence");
+  const record = evidenceFor(line);
+  // With rows beside it, the player column stays in view while the rows scroll (browse.css).
+  $("browse-detail").querySelector(".browse-top")?.classList.toggle("has-evidence", !!record && !!panel && line.data !== undefined);
+  if (!panel || !evidence.parsed || line.data === undefined) { panel?.replaceChildren(); return null; }
+  const qid = typeof line.data.question_id === "string" && line.data.question_id ? line.data.question_id : "this question";
+  if (!record) {
+    panel.replaceChildren(el("span", "form-label", "Evidence"), el("p", "browse-note", `No evidence rows for ${qid} in ${evidence.name}.`));
+    return null;
+  }
+  const lengthMs = E.clipLengthMs(line.data);
+  const scale = E.timelineScaleMs(record, lengthMs) || 1;
+  const startMs = J.parseClock(line.data.start_time);
+  const playable = !!spans.adapter;
+  const ui = { scale, heads: [], segments: [], cards: [], replay: null, current: null };
+  spans.ui = ui;
+  const needsPlayer = () => toast(source === "drive" ? "Span playback needs the YouTube or local source; Drive's player cannot be controlled by this page." : "Choose the clip file, or switch to YouTube, to play spans.", true);
+  // False when the span starts at or after the clip end: nothing of it is inside the clip to play.
+  const playRow = (row, span) => {
+    const range = E.playRange(span, lengthMs);
+    if (!range) { toast("This span starts after the clip end, so there is nothing to play.", true); return false; }
+    playSpan({ ...range, label: `Row ${row.position} · ${row.modality.name}` });
+    return true;
+  };
+  const original = (span) => (startMs === null ? "" : `Original video ${J.formatClock(E.toOriginalMs(startMs, span.startMs))}–${J.formatClock(E.toOriginalMs(startMs, span.endMs))}`);
+  const groupClass = (row) => row.modality.group ?? "other";
+
+  const track = (className, label) => {
+    const node = el("div", `ev-track ${className}${playable ? "" : " is-static"}`);
+    node.setAttribute("aria-label", label);
+    node.addEventListener("click", (event) => {
+      if (!playable) return;
+      const box = node.getBoundingClientRect();
+      if (box.width > 0) seekClipTime(((event.clientX - box.left) / box.width) * scale / 1000);
+    });
+    const head = el("span", "ev-playhead");
+    head.hidden = true;
+    ui.heads.push(head);
+    return { node, head };
+  };
+  const segment = (row, span, { focusable = true, onPlay = null } = {}) => {
+    const outside = E.spanOutside(span, lengthMs);
+    const node = button("", (event) => {
+      event?.stopPropagation?.();
+      if (!playable) { needsPlayer(); return; }
+      if (playRow(row, span)) onPlay?.();
+    }, `ev-seg ${groupClass(row)}${outside ? " outside" : ""}`);
+    const place = E.placeSpan(span, scale);
+    node.style.left = `${place.left}%`;
+    node.style.width = `${place.width}%`;
+    node.title = [`Row ${row.position} · ${row.modality.name} · clip ${spanText(span)}${outside ? " · outside the clip" : ""}`, original(span), playable ? "Click to play this span" : ""].filter(Boolean).join("\n");
+    node.setAttribute("aria-label", `Play row ${row.position}, ${row.modality.name}, ${spanText(span)}`);
+    if (!focusable) node.tabIndex = -1;
+    ui.segments.push({ node, span });
+    return node;
+  };
+
+  // Row cards, in time order.
+  const cards = record.rows.map((row) => {
+    const card = el("div", `ev-row${row.modality.name === E.SPEECH_MODALITY ? " speech" : ""}`);
+    card.dataset.row = String(row.position);
+    const head = el("div", "ev-row-head");
+    const first = row.spans[0];
+    const play = button("▶", () => (playable ? playRow(row, first) : needsPlayer()), "ev-play");
+    play.disabled = !first;
+    play.title = !first ? "This row has no readable span" : playable ? (row.spans.length > 1 ? "Play this row's first span; each bar plays its own" : "Play this row's span") : "Span playback needs the YouTube or local source";
+    play.setAttribute("aria-label", `Play row ${row.position}`);
+    const chip = el("span", `ev-mod ${groupClass(row)}`, row.modality.name);
+    chip.title = row.modality.known ? `${E.GROUP_LABELS[row.modality.group]}${row.modality.help ? ` · ${row.modality.help}` : ""}` : "Not one of the 14 modality names";
+    const times = el("span", "mono ev-times", row.spans.length ? row.spans.map(spanText).join(", ") : "no readable span");
+    times.title = row.spans.map(original).filter(Boolean).join("\n");
+    head.append(play, el("span", "ev-row-number", `Row ${row.position}`), chip, times);
+    const outside = row.spans.filter((span) => E.spanOutside(span, lengthMs));
+    if (outside.length) {
+      const tag = el("span", "line-badge error", "Outside clip");
+      tag.title = `${outside.map(spanText).join(", ")} reaches past the clip, which is ${J.formatClock(lengthMs)} long. The bar is cut off and playback stops at the clip end.`;
+      head.append(tag);
+    }
+    card.append(head);
+    if (row.spans.length) {
+      const bar = track("ev-row-track", `Row ${row.position} over the clip`);
+      bar.node.append(...row.spans.map((span) => segment(row, span)), bar.head);
+      card.append(bar.node);
+    }
+    card.append(el("p", `ev-desc${row.description.trim() ? "" : " empty"}`, row.description.trim() || "No description."));
+    if (row.functions.length) {
+      const list = el("div", "ev-functions");
+      for (const item of row.functions) {
+        const chipNode = el("span", `ev-fn${item.known ? "" : " unknown"}`);
+        if (item.code) chipNode.append(el("strong", "mono", item.code));
+        if (item.name || !item.code) chipNode.append(el("span", "", item.code ? item.name : item.written));
+        chipNode.title = item.known ? `${item.code} ${item.name}${item.nameMatches ? "" : `\nWritten: ${item.written}`}` : `Not a known function code. Written: ${item.written}`;
+        list.append(chipNode);
+      }
+      card.append(list);
+    }
+    ui.cards.push({ node: card, row });
+    return card;
+  });
+  const heading = el("span", "form-label", "Evidence");
+  heading.append(el("span", "optional", `${plural(record.rows.length, "row")} · clip time, 00:00:00.000 = start_time · ${evidence.name}`));
+  const problems = el("div", "field-problems");
+  fillProblems(problems, record.problems.map((message) => ({ level: "warning", message: message[0].toUpperCase() + message.slice(1) })));
+  const list = el("div", "ev-rows");
+  list.append(...cards);
+  if (!record.rows.length) list.append(el("p", "browse-note", "This question has an empty evidence list."));
+  panel.replaceChildren(heading, problems, list);
+
+  // Overview: one lane per row, in the order of the cards, under the player.
+  const strip = el("div", "evidence-strip");
+  const stripHead = el("div", "evidence-strip-head");
+  stripHead.append(el("span", "form-label", "Evidence timeline"), el("span", "ev-mod audio", "Audio"), el("span", "ev-mod visual", "Visual"));
+  const overview = track("ev-overview", "All evidence rows over the clip");
+  const laneHeight = record.rows.length <= 8 ? 6 : record.rows.length <= 14 ? 4 : 3;
+  record.rows.forEach((row, index) => {
+    const lane = el("div", "ev-lane");
+    lane.style.height = `${laneHeight}px`;
+    lane.append(...row.spans.map((span) => segment(row, span, { focusable: false, onPlay: () => cards[index].scrollIntoView?.({ block: "nearest" }) })));
+    overview.node.append(lane);
+  });
+  overview.node.append(overview.head);
+  const labels = el("div", "clip-track-labels mono");
+  labels.append(el("span", "", "00:00:00.000"), el("span", "clip-track-caption", lengthMs === null ? "Clip time · the clip's length is unknown; the bar ends at the last span" : playable ? "Clip time · click a bar to play its span" : "Clip time"), el("span", "", J.formatClock(scale)));
+  strip.append(stripHead, overview.node, labels);
+  if (playable) {
+    const controls = el("div", "ev-controls");
+    ui.replay = button("Replay span", () => { if (spans.active) playSpan(spans.active); }, "button secondary ev-replay");
+    const loopLabel = el("label", "browse-check ev-loop");
+    const loop = el("input");
+    loop.type = "checkbox";
+    loop.checked = spans.loop;
+    loop.addEventListener("change", () => { spans.loop = loop.checked; });
+    loopLabel.append(loop, document.createTextNode(" Loop"));
+    loopLabel.title = "Play the span again from its start when it ends";
+    ui.current = el("span", "ev-current");
+    controls.append(ui.replay, loopLabel, ui.current);
+    strip.append(controls);
+    updateSpanControls();
+  } else {
+    const note = el("div", "ev-needs-player");
+    note.append(el("p", "", source === "drive"
+      ? "The bars show where the evidence is. Drive's player cannot be started, moved or stopped by this page, so span playback needs the YouTube or local source."
+      : "Span playback needs a player: choose the clip file or use YouTube."));
+    const switchTo = (id) => { prefs.sources[sourceKey(dataset, line)] = id; savePrefs(); renderVideo(); };
+    if (sources.yt) note.append(button("Use YouTube for span playback", () => switchTo("youtube")));
+    if (sources.local && source !== "local") note.append(button("Use the local file", () => switchTo("local")));
+    else if (!sources.local) note.append(button(`Choose ${sources.clip || "clip"}.mp4`, () => pickLocal(sources.clip), "text-button"));
+    strip.append(note);
+  }
+  return strip;
 }
 
 function frame(src, title, allow) {
@@ -1100,6 +1478,28 @@ $("browse-drive-clear").addEventListener("click", async () => {
   renderSources();
   renderVideo();
 });
+$("browse-evidence-import").addEventListener("click", () => $("browse-evidence-file").click());
+$("browse-evidence-file").addEventListener("change", async () => {
+  const [file] = $("browse-evidence-file").files;
+  $("browse-evidence-file").value = "";
+  if (!file) return;
+  const text = await file.text();
+  if (!E.looksLikeEvidence(text)) {
+    showReport([`${file.name}: not an evidence annotation file. Its first line should be a JSON object with question_id and evidence_annotations (see EVIDENCE_FORMAT.md); QA files open with Import JSONL.`], true);
+    return;
+  }
+  const result = importEvidence(file.name, text);
+  showReport(result.report, result.error);
+  renderAll();
+});
+$("browse-evidence-clear").addEventListener("click", async () => {
+  if (!await confirmAction("Clear the evidence annotations?", `Remove ${evidence.name || "the evidence file"} from browser storage? Questions will no longer show evidence rows until you import it again. The file on your computer is not changed.`, "Clear evidence")) return;
+  if (!writeKey(BROWSE_KEYS.evidence, { name: "", imported_at: null, text: "" }) && !storageBlocked) return;
+  evidence = NO_EVIDENCE;
+  evidenceStamp += 1;
+  filters.evidence = "";
+  renderAll();
+});
 $("browse-local-pick").addEventListener("click", () => pickLocal(currentLine()?.data?.video_clip_id));
 $("browse-local-file").addEventListener("change", () => {
   const files = [...$("browse-local-file").files];
@@ -1115,6 +1515,7 @@ $("browse-local-file").addEventListener("change", () => {
 $("browse-dismiss-report").addEventListener("click", () => showReport([]));
 $("browse-search").addEventListener("input", () => { filters.query = $("browse-search").value; applyFilters(); });
 for (const key of ["scenario", "status"]) $(`browse-${key}`).addEventListener("change", () => { filters[key] = $(`browse-${key}`).value; applyFilters(); });
+$("browse-evidence-filter").addEventListener("change", () => { filters.evidence = $("browse-evidence-filter").value; applyFilters(); });
 $("browse-hide-answers").addEventListener("change", () => {
   prefs.hide_answers = $("browse-hide-answers").checked;
   $("browse-view").classList.toggle("answers-hidden", prefs.hide_answers);
