@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import * as core from "../src/annotation_toolkit/static/core.js";
 import * as jsonl from "../src/annotation_toolkit/static/jsonl.js";
+import * as evidence from "../src/annotation_toolkit/static/evidence.js";
 
 const appSource = readFileSync(new URL("../src/annotation_toolkit/static/app.js", import.meta.url), "utf8")
   .replace(/^import\s+[\s\S]*?from\s+["'][^"']+["'];\s*/gm, "");
@@ -115,7 +116,7 @@ function workspace(savedStorage = [], { mode = "local", failSidebarStorage = fal
     static revokeObjectURL() {}
   }
   const context = vm.createContext({
-    ...core, document, window, URL: BrowserURL, URLSearchParams, Blob, console, AbortSignal, J: jsonl, crypto: globalThis.crypto,
+    ...core, document, window, URL: BrowserURL, URLSearchParams, Blob, console, AbortSignal, J: jsonl, E: evidence, crypto: globalThis.crypto,
     CustomEvent: class { constructor(type, { detail } = {}) { this.type = type; this.detail = detail; } },
     Date: class extends Date { static now() { return now; } },
     location: { origin: "http://127.0.0.1:8765" },
@@ -173,6 +174,7 @@ function workspace(savedStorage = [], { mode = "local", failSidebarStorage = fal
         fail(code = 150) { this.events.onError({ target: this, data: code }); }
         seekTo(time) { this.time = time; }
         pauseVideo() { this.paused = true; }
+        playVideo() { this.paused = false; this.played = (this.played ?? 0) + 1; }
       },
     };
     window.onYouTubeIframeAPIReady?.();
@@ -1453,4 +1455,108 @@ test("Browse shows the video again after switching between the field form and th
   await toggle().fire("click");
   assert.equal(toggle().textContent, "Edit line text");
   assert.ok(h.node("browse-video").querySelector(".browse-stage"), "and again back in the field form");
+});
+
+const evidenceExample = readFileSync(new URL("../examples/omnitalk-evidence-example.jsonl", import.meta.url), "utf8");
+const BROWSE_EVIDENCE = "omnitalk.browse.evidence.v1";
+
+test("Browse joins an evidence file to the open QA file, marks and filters questions, and plays a span on YouTube", async () => {
+  const h = workspace([], { browse: true });
+  h.resolveAPI();
+  await h.node("view-browse").fire("click");
+  // Both files through Import JSONL: the evidence file is recognised by its shape and not opened as a QA file.
+  await browseImport(h, fakeFile("example.jsonl", qaExample), fakeFile("evidence.jsonl", evidenceExample));
+  assert.equal(h.browseAPI.state().datasets.length, 1);
+  const report = h.node("browse-import-report-text").textContent;
+  assert.match(report, /Evidence annotations evidence\.jsonl: 4 lines read · 4 questions · 0 not valid/);
+  assert.match(report, /4 of 4 question_ids match example\.jsonl/);
+  assert.equal(h.node("browse-evidence-status").textContent, "Evidence: 4 questions · 4 in this file");
+  assert.equal(h.node("browse-evidence-clear").hidden, false);
+  assert.ok(JSON.parse(h.storage.get(BROWSE_EVIDENCE)).text === evidenceExample, "the file is stored as read");
+  const items = h.node("browse-list").querySelectorAll(".browse-item");
+  assert.deepEqual(items.map((item) => item.querySelector(".evidence")?.textContent), ["Evidence · 3", "Evidence · 3", "Evidence · 4", "Evidence · 4"]);
+
+  // The first question: rows beside the player in time order, the timeline under it.
+  const cards = h.node("browse-evidence").querySelectorAll(".ev-row");
+  assert.deepEqual(cards.map((card) => card.dataset.row), ["2", "1", "3"], "rows are sorted by their first span");
+  assert.match(cards[0].textContent, /Gaze.*00:00:06\.000–00:00:09\.500.*F2\.1Speaker Resolution/);
+  assert.equal(cards[2].querySelectorAll(".ev-seg").length, 2, "one bar per span");
+  assert.equal(h.node("browse-video").querySelectorAll(".evidence-strip").length, 1);
+  assert.equal(h.node("browse-video").querySelector(".ev-overview").querySelectorAll(".ev-seg").length, 4);
+
+  // A span plays from start_time + span start (Demo-001 starts at 00:00:10.000).
+  const player = h.instances.at(-1);
+  player.ready();
+  await cards[0].querySelector(".ev-seg").fire("click");
+  assert.equal(player.time, 16);
+  assert.equal(player.played, 1);
+  assert.match(h.node("browse-video").querySelector(".ev-current").textContent, /Row 2 · Gaze · 00:00:06\.000–00:00:09\.500/);
+
+  // The evidence filter only appears with an evidence file.
+  assert.equal(h.node("browse-evidence-filter").hidden, false);
+  h.node("browse-evidence-filter").value = "without";
+  await h.node("browse-evidence-filter").fire("change");
+  assert.equal(h.node("browse-count").textContent, "0 of 4 questions");
+  h.node("browse-evidence-filter").value = "with";
+  await h.node("browse-evidence-filter").fire("change");
+  assert.equal(h.node("browse-count").textContent, "4 questions");
+
+  // After a reload the evidence is still there.
+  const reloaded = workspace([...h.storage], { browse: true });
+  assert.equal(reloaded.node("browse-evidence-status").textContent, "Evidence: 4 questions · 4 in this file");
+  assert.equal(reloaded.node("browse-evidence").querySelectorAll(".ev-row").length, 3);
+
+  // Clear removes it from storage and from the page.
+  const clearing = h.node("browse-evidence-clear").fire("click");
+  await h.flush();
+  await h.node("browse-confirm-accept").fire("click");
+  await clearing;
+  assert.equal(h.node("browse-evidence-status").textContent, "No evidence file");
+  assert.equal(JSON.parse(h.storage.get(BROWSE_EVIDENCE)).text, "");
+  assert.equal(h.node("browse-evidence").children.length, 0);
+  assert.equal(h.node("browse-evidence-filter").hidden, true);
+});
+
+test("Browse reports evidence ids that do not match, names near misses, and shows rows only on the Drive source", async () => {
+  const h = workspace([], { browse: true });
+  await h.node("view-browse").fire("click");
+  await browseImport(h, fakeFile("example.jsonl", qaExample));
+  const odd = [
+    JSON.stringify({ question_id: "Demo_001_Q1", question: "", evidence_annotations: [] }),
+    JSON.stringify({ question_id: "Demo-001_Q1", question: "", evidence_annotations: [{ modality: "Telepathy", evidence_description: "x", evidence_spans: [{ start: "00:00:30.000", end: "00:00:40.000" }] }] }),
+    "not json",
+  ].join("\n");
+  h.node("browse-evidence-file").files = [fakeFile("template.jsonl", odd)];
+  await h.node("browse-evidence-file").fire("change");
+  await h.flush();
+  const report = h.node("browse-import-report-text").textContent;
+  assert.match(report, /3 lines read · 2 questions · 1 not valid: line 3 \(not valid JSON/);
+  assert.match(report, /1 of 2 question_ids match example\.jsonl/);
+  assert.match(report, /Not in example\.jsonl: Demo_001_Q1\./);
+  assert.match(report, /Demo_001_Q1 ≈ Demo-001_Q1/);
+  assert.match(report, /1 span reaches past the clip end: Demo-001_Q1 row 1/);
+  const card = h.node("browse-evidence").querySelector(".ev-row");
+  assert.ok(card.querySelector(".ev-mod").className.includes("other"), "an unknown modality is shown neutrally");
+  assert.ok(card.querySelector(".ev-seg").className.includes("outside"));
+  assert.match(card.textContent, /Outside clip/);
+  assert.match(h.node("browse-evidence").textContent, /Row 1: unknown modality “Telepathy”/);
+
+  // A QA file given to the evidence button is refused without replacing the evidence.
+  h.node("browse-evidence-file").files = [fakeFile("qa-again.jsonl", qaExample)];
+  await h.node("browse-evidence-file").fire("change");
+  await h.flush();
+  assert.match(h.node("browse-import-report-text").textContent, /not an evidence annotation file/);
+  assert.equal(JSON.parse(h.storage.get(BROWSE_EVIDENCE)).name, "template.jsonl");
+
+  // On Drive the bars stay, without playback, and one click switches to YouTube.
+  h.node("browse-drive-file").files = [fakeFile("drive.json", JSON.stringify({ "Demo-001": "1AbCdEfGhIjKlMnOpQrStUvWxYz012345" }))];
+  await h.node("browse-drive-file").fire("change");
+  await h.flush();
+  const note = h.node("browse-video").querySelector(".ev-needs-player");
+  assert.match(note.textContent, /span playback needs the YouTube or local source/);
+  assert.ok(h.node("browse-evidence").querySelector(".ev-track").className.includes("is-static"));
+  await note.querySelector(".button").fire("click");
+  assert.ok(h.node("browse-video").querySelector(".browse-stage").children[0].src.startsWith("https://www.youtube.com/embed/"));
+  assert.equal(h.node("browse-video").querySelector(".ev-needs-player"), null);
+  assert.ok(h.node("browse-video").querySelector(".ev-controls"));
 });
