@@ -210,6 +210,12 @@
             <input type="file" id="browse-local-file" accept="video/*,.mp4,.mov,.webm,.mkv" multiple hidden>
             <span class="browse-source-status" id="browse-local-status">No local clips</span>
           </div>
+          <div class="browse-toolbar-group">
+            <button class="button secondary" id="browse-evidence-import" type="button" title="Import an evidence annotation file (JSONL): evidence rows with time spans and function codes, joined to the QA file by question_id">Evidence annotations</button>
+            <input type="file" id="browse-evidence-file" accept=".jsonl,.ndjson,.txt,application/jsonl,application/x-ndjson,text/plain" hidden>
+            <span class="browse-source-status" id="browse-evidence-status">No evidence file</span>
+            <button class="text-button" id="browse-evidence-clear" type="button" hidden>Clear</button>
+          </div>
         </section>
         <div class="browse-tabs" role="tablist" aria-label="Browse sections">
           <button type="button" role="tab" class="browse-tab" id="browse-tab-questions" aria-selected="true" aria-controls="browse-questions">Questions</button>
@@ -217,7 +223,7 @@
         </div>
         <section id="browse-questions" role="tabpanel" aria-labelledby="browse-tab-questions">
           <div class="browse-report" id="browse-import-report" role="status" hidden><div id="browse-import-report-text"></div><button class="text-button" id="browse-dismiss-report" type="button">Dismiss</button></div>
-          <div class="browse-drop" id="browse-empty"><span class="empty-bookmark"><svg class="icon"><use href="#i-upload"/></svg></span><h3>Open a QA file</h3><p>Drop .jsonl files here or use Import JSONL. Each file stays a separate dataset. You can also drop a Drive mapping (.json) or clip videos (.mp4).</p><span class="browse-drop-hint">The format is described in the Format tab.</span></div>
+          <div class="browse-drop" id="browse-empty"><span class="empty-bookmark"><svg class="icon"><use href="#i-upload"/></svg></span><h3>Open a QA file</h3><p>Drop .jsonl files here or use Import JSONL. Each file stays a separate dataset. You can also drop a Drive mapping (.json), an evidence annotation file (.jsonl) or clip videos (.mp4).</p><span class="browse-drop-hint">The format is described in the Format tab.</span></div>
           <div id="browse-workspace" hidden>
             <div class="browse-summary" id="browse-summary"></div>
             <div class="browse-grid">
@@ -226,6 +232,7 @@
                   <label class="library-search"><svg class="icon"><use href="#i-search"/></svg><input id="browse-search" placeholder="Search clip ID, question ID or text" aria-label="Search clip ID, question ID or text" autocomplete="off"></label>
                   <select id="browse-scenario" aria-label="Filter by scenario"></select>
                   <select id="browse-status" aria-label="Filter by problems"></select>
+                  <select id="browse-evidence-filter" aria-label="Filter by evidence annotations" hidden></select>
                   <label class="browse-check"><input type="checkbox" id="browse-hide-answers"> Hide answers</label>
                 </div>
                 <div class="browse-list-meta"><span id="browse-count" role="status"></span><button class="text-button" id="browse-undo" type="button" disabled>Undo last edit</button></div>
