@@ -1044,7 +1044,8 @@ function youtubePlayer(stage, sources) {
     }
     const moved = spans.adapter === session.adapter ? spanTick(now - start) : null;
     if (moved !== null) now = start + moved;
-    else if (playing && end !== null && J.crossedClipEnd(session.previous, now, end)) {
+    // While a span seek is still on its way the player can report its old place; that is not a run past the clip end.
+    else if (spans.target === null && playing && end !== null && J.crossedClipEnd(session.previous, now, end)) {
       session.player.pauseVideo();
       session.player.seekTo(end, true);
       now = end;
