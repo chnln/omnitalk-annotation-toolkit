@@ -1310,7 +1310,7 @@ function renderEvidence(line, source, sources, dataset) {
     loop.addEventListener("change", () => { spans.loop = loop.checked; });
     loopLabel.append(loop, document.createTextNode(" Loop"));
     loopLabel.title = "Play the span again from its start when it ends";
-    ui.current = el("span", "mono ev-current");
+    ui.current = el("span", "ev-current");
     controls.append(ui.replay, loopLabel, ui.current);
     strip.append(controls);
     updateSpanControls();

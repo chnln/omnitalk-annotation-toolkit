@@ -7,7 +7,8 @@ body[data-view="browse"] [data-view-only="annotate"], body:not([data-view="brows
 
 /* body is a fixed-height flex column that does not scroll (styles.css), so the Browse view scrolls itself. */
 .browse-view { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain }
-.browse-main { padding-bottom:18px }
+/* main scrolls itself in the Annotate layout (styles.css); here .browse-view does, so sticky columns stick to it. */
+.browse-main { padding-bottom:18px; overflow:visible }
 .browse-view.is-dragging .browse-main { outline:2px dashed #9cc3b4; outline-offset:-10px; border-radius:14px }
 .browse-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 18px; background:white; border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:16px }
 .browse-toolbar-group { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0 }
