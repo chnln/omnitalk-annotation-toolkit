@@ -2,7 +2,7 @@
 
 **Format version: v1.0**
 
-This is the file format the **Browse** view reads, checks and writes: one multiple-choice question per line. It is separate from the [annotation project schema](SCHEMA.md) (schema 1.5), which the **Annotate** view imports and exports as JSON.
+This is the file format the **Browse** view reads, checks and writes: one multiple-choice question per line. It is separate from the [annotation project schema](SCHEMA.md) (schema 1.5), which the **Annotate** view imports and exports as JSON. Evidence annotations for these questions are a separate file, joined by `question_id`; see [EVIDENCE_FORMAT.md](EVIDENCE_FORMAT.md).
 
 The rules below are the ones the app applies. They are defined once, in [`jsonl.js`](src/annotation_toolkit/static/jsonl.js) (`FIELDS`, `RULES`, `FILE_NOTES`, `CHANGELOG`); the **Format** tab in Browse is rendered from that file, and a test checks this document against it. Change both together and add a changelog entry.
 
