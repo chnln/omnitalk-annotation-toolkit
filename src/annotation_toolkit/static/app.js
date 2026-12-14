@@ -51,6 +51,7 @@ const WORKSPACE_TABS = ["clip", "questions", "clips"];
 let workspaceTab = "clip";
 let modalitiesOpen = false; // view preference: the modality chips of a question are folded away until asked for
 let timelineUI = null; // the evidence timeline as drawn: its playhead, its bars, and the clip they are placed on
+let playerVideoId = null; // the video the player was last asked to load; differs from activeId for a moment during a switch
 let player = null;
 let playerReady = false;
 let playerGeneration = 0;
@@ -304,13 +305,18 @@ function restoreDraft() {
   editingId = draft.editing_id;
   draftFields.forEach((id, index) => { $(id).value = draft[draftKeys[index]] ?? ""; });
   setClipScenarios(draft.scenarios ?? []);
-  const editing = currentVideo()?.clips.find((clip) => clip.id === editingId);
-  $("editor-title").textContent = editing ? `Edit clip ${clipNumber(editing)}` : "New clip";
-  $("editor-help").textContent = editing ? "Change this clip's range, note or labels." : "Mark the start and end of a clip.";
+  renderEditorTitle();
   $("save-clip-label").textContent = editingId ? "Save changes" : "Add clip";
   $("cancel-edit").hidden = !editingId;
   fieldError("clip-error");
   updateSelectionDuration();
+}
+
+/** The clip form's heading. A clip's number is its place in the list, so it is written again whenever the list changes. */
+function renderEditorTitle() {
+  const editing = currentVideo()?.clips.find((clip) => clip.id === editingId);
+  $("editor-title").textContent = editing ? `Edit clip ${clipNumber(editing)}` : "New clip";
+  $("editor-help").textContent = editing ? "Change this clip's range, note or labels." : "Mark the start and end of a clip.";
 }
 
 function resetDraft() {
@@ -435,6 +441,7 @@ sidebarClips.setAttribute("role", "group");
 sidebarClips.setAttribute("aria-label", "Clips of the current video");
 function renderSidebarClips() {
   const clips = sortedClips();
+  const focused = sidebarClips.contains(document.activeElement) ? document.activeElement.dataset.clipId : null;
   sidebarClips.hidden = !clips.length;
   sidebarClips.replaceChildren(...clips.map((clip, index) => {
     const current = clip.id === qaClipId;
@@ -452,6 +459,7 @@ function renderSidebarClips() {
     button.addEventListener("click", () => selectClip(clip.id));
     return button;
   }));
+  if (focused) [...sidebarClips.children].find((button) => button.dataset.clipId === focused)?.focus();
 }
 
 function updateVideoMetadata(video) {
@@ -500,7 +508,7 @@ function setWorkspaceTab(tab, { focus = false } = {}) {
     $(`tab-${name}`).setAttribute("aria-selected", String(selected));
     $(`tab-${name}`).tabIndex = selected ? 0 : -1;
   }
-  if (changed) $("workspace-editor").scrollTop = 0;
+  if (changed) { $("workspace-editor").scrollTop = 0; $("workspace").scrollTop = 0; } // whichever of the two scrolls in this layout
   if (focus) $(`tab-${tab}`).focus();
   if (tab === "questions") resizeQAFields(); // fields are measured only while they are shown
   renderEvidenceTimeline();
@@ -521,7 +529,7 @@ async function selectClip(id, tab = null) {
     resetDraft();
   }
   if (qaClipId !== id) { qaClipId = id; qaQuestionId = null; }
-  if (tab) setWorkspaceTab(tab);
+  if (tab) setWorkspaceTab(tab, { focus: true }); // the control that was used may be in the panel that closes
   renderClips();
 }
 
@@ -694,8 +702,15 @@ function playerNotice(message = "", retry = false) {
   $("retry-player").hidden = !retry;
 }
 
+/** The player position in the current video; NaN while the player is not ready or still holds another video. */
+function playerTime() {
+  return playerReady && playerVideoId === activeId ? player.getCurrentTime?.() : NaN;
+}
+
 function setPlayerReady(ready) {
   playerReady = ready;
+  if (!ready) updateEvidencePlayhead(NaN);
+  timelineUI?.track.classList.toggle("is-static", !ready);
   for (const id of ["play-toggle", "seek-back", "seek-forward", "playback-rate", "capture-start", "capture-end"]) $(id).disabled = !ready;
   $("seek-range").disabled = !ready || !knownDuration();
   updateSelectionDuration();
@@ -728,6 +743,7 @@ function clearPlayer() {
   lastDurationSave = 0;
   if (player) { try { player.destroy(); } catch { /* A disconnected iframe may already be gone. */ } }
   player = null;
+  playerVideoId = null;
   $("youtube-mount").replaceChildren();
   setPlayerReady(false);
   updatePlayButton(false);
@@ -749,6 +765,7 @@ async function loadPlayer(video, start = 0) {
   mediaDuration = 0;
   if (player) { try { player.destroy(); } catch { /* A disconnected iframe may already be gone. */ } }
   player = null;
+  playerVideoId = video.id;
   setPlayerReady(false);
   $("current-time").textContent = clock(start);
   $("video-duration").textContent = video.duration_seconds ? formatTime(video.duration_seconds) : "--:--";
@@ -877,6 +894,7 @@ function seek(time) {
   const bounded = Math.max(0, Math.min(knownDuration() ?? Infinity, time));
   player.seekTo(bounded, true);
   $("current-time").textContent = clock(bounded);
+  updateEvidencePlayhead(bounded);
   $("player-footnote").textContent = "Playback needs internet · Times refer to the original video";
 }
 
@@ -978,7 +996,7 @@ function confirmAction(title, message, acceptLabel) {
 }
 
 async function editClip(clip) {
-  if (clip.id === editingId) return;
+  if (clip.id === editingId) { setWorkspaceTab("clip"); $("clip-start").focus(); return; } // its form may be in a closed panel
   const video = currentVideo();
   if (isDirtyDraft(currentDraft(), video) && !await confirmAction("Edit this clip?", "This will replace the unfinished draft in the editor. Your saved clips will not change.", "Start editing")) return;
   qaClipId = clip.id;
@@ -1211,6 +1229,7 @@ function renderCurrentClip(clip, clips) {
   $("clip-next").disabled = index < 0 || index >= clips.length - 1;
   $("tab-questions-count").textContent = String(clip?.questions.length ?? 0);
   $("current-clip-card").hidden = !clip;
+  renderEditorTitle();
   if (!clip) return;
   $("current-clip-title").textContent = `Clip ${clipNumber(clip)}${clip.ref_id ? ` · ${clip.ref_id}` : ""}`;
   $("current-clip-time").textContent = `${clock(clip.start_seconds)} – ${clock(clip.end_seconds)} · ${(clip.end_seconds - clip.start_seconds).toFixed(3)} s`;
@@ -1274,13 +1293,20 @@ function renderEvidenceTimeline() {
     key: (row) => T.evidenceKey(row),
     bars: (row) => row.spans.map((span, index) => {
       const node = T.spanBar({
-        group: row.group, focusable: false,
-        place: E.placeSpan({ startMs: (span.start_seconds - clip.start_seconds) * 1000, endMs: (span.end_seconds - clip.start_seconds) * 1000 }, length * 1000),
-        title: `Row ${row.number} · ${row.name} · clip ${clipTime(span.start_seconds)}–${clipTime(span.end_seconds)}\nOriginal video ${clock(span.start_seconds)}–${clock(span.end_seconds)}\nClick to play this span`,
+        group: row.group, place: { left: 0, width: 0 },
         label: `Play row ${row.number} span ${index + 1}, ${row.name}`,
-        onClick: () => previewInterval(span.start_seconds, span.end_seconds),
+        onClick: () => previewInterval(span.start_seconds, span.end_seconds), // reads the span as it is when clicked
       });
-      bars.push({ node, span });
+      for (const [type, on] of [["mouseenter", true], ["mouseleave", false], ["focus", true], ["blur", false]]) node.addEventListener(type, () => linkEvidence(row.number - 1, on));
+      // The span object is the stored one, so the bar can be put in place again after an edit without a rebuild.
+      const place = () => {
+        const at = E.placeSpan({ startMs: (span.start_seconds - clip.start_seconds) * 1000, endMs: (span.end_seconds - clip.start_seconds) * 1000 }, length * 1000);
+        node.style.left = `${at.left}%`;
+        node.style.width = `${at.width}%`;
+        node.title = `Row ${row.number} · ${row.name} · clip ${clipTime(span.start_seconds)}–${clipTime(span.end_seconds)}\nOriginal video ${clock(span.start_seconds)}–${clock(span.end_seconds)}\nClick to play this span`;
+      };
+      place();
+      bars.push({ node, span, row: row.number - 1, place });
       return node;
     }),
   });
@@ -1292,22 +1318,41 @@ function renderEvidenceTimeline() {
   labels.append(el("span", "", clock(0)), el("span", "clip-track-caption", "Clip time · click a bar to play its span"), el("span", "", clock(length)));
   card.replaceChildren(head, T.evidenceLegend(rows, E.GROUP_LABELS, unknown), lanes, labels);
   card.hidden = false;
-  timelineUI = { head: overview.head, bars, clip };
-  updateEvidencePlayhead(playerReady ? player.getCurrentTime?.() : NaN);
+  overview.node.classList.toggle("is-static", !playerReady); // a click does nothing until the player is ready
+  timelineUI = { head: overview.head, track: overview.node, bars, clip };
+  updateEvidencePlayhead(playerTime());
 }
-/** Moves the timeline's playhead to the player position and marks the bars it is inside. */
+/** After a span's times changed in place: its bar moves, nothing is rebuilt, so a click that is under way still lands. */
+function placeEvidenceBars() {
+  if (!timelineUI) return;
+  for (const bar of timelineUI.bars) bar.place();
+  updateEvidencePlayhead(playerTime());
+}
+const evidenceCards = () => [...$("qa-editor").querySelectorAll(".qa-evidence")];
+/** Moves the timeline's playhead to the player position and marks the bars it is inside, and their rows in the editor. */
 function updateEvidencePlayhead(current) {
   if (!timelineUI) return;
   const { head, bars, clip } = timelineUI;
   const inside = Number.isFinite(current) && current >= clip.start_seconds && current <= clip.end_seconds;
   head.hidden = !inside;
   if (inside) head.style.left = `${(current - clip.start_seconds) / (clip.end_seconds - clip.start_seconds) * 100}%`;
-  for (const { node, span } of bars) node.classList.toggle("is-now", inside && current >= span.start_seconds && current < span.end_seconds);
+  const now = new Set();
+  for (const { node, span, row } of bars) {
+    const on = inside && current >= span.start_seconds && current < span.end_seconds;
+    node.classList.toggle("is-now", on);
+    if (on) now.add(row);
+  }
+  evidenceCards().forEach((card, index) => card.classList.toggle("is-now", now.has(index)));
+}
+/** Pointing at a bar marks its row in the editor, and pointing at a row marks its bars. */
+function linkEvidence(row, on) {
+  evidenceCards()[row]?.classList.toggle("is-linked", on);
+  for (const bar of timelineUI?.bars ?? []) if (bar.row === row) bar.node.classList.toggle("is-linked", on);
 }
 
 /** A short span at the playhead when it is inside the clip; otherwise none. */
 function playheadSpan(clip) {
-  const now = playerReady ? player.getCurrentTime?.() : NaN;
+  const now = playerTime();
   if (!Number.isFinite(now) || now < clip.start_seconds || now >= clip.end_seconds) return null;
   const start = Math.round(now * 1000) / 1000;
   if (start >= clip.end_seconds) return null; // rounding reached the clip end: a span here would be empty
@@ -1331,6 +1376,8 @@ function renderEvidenceEditor(q, clip) {
   const cueOptions = Object.entries(MODALITIES).flatMap(([, group]) => Object.entries(group.cues).map(([cue, label]) => [cue, `${group.label} · ${label}`]));
   for (const [i, e] of q.annotations.entries()) {
     const card = el("div", "qa-evidence");
+    card.addEventListener("mouseenter", () => linkEvidence(i, true));
+    card.addEventListener("mouseleave", () => linkEvidence(i, false));
     const error = el("p", "field-error"); error.setAttribute("role", "alert"); error.hidden = true;
     const fail = (message) => { error.textContent = message; error.hidden = false; };
     const top = el("div", "qa-evidence-top");
@@ -1362,7 +1409,7 @@ function renderEvidenceEditor(q, clip) {
         if (next.end_seconds <= next.start_seconds) return reject("A span must end after it starts.");
         // Updated in place: a rebuild here would detach the field or button that a Tab or click is moving to.
         Object.assign(span, next); error.hidden = true; showSpan();
-        renderEvidenceTimeline(); // redraws the card under the player only; the fields here stay in place
+        placeEvidenceBars(); // the bar under the player moves; nothing is rebuilt there or here
         qaSave(q, { listChanged: q.status === "ready" });
       };
       const inputs = ["start_seconds", "end_seconds"].map((key) => {
@@ -1376,7 +1423,7 @@ function renderEvidenceEditor(q, clip) {
         return input;
       });
       const capture = (key) => qaButton(key === "start_seconds" ? "Start = now" : "End = now", () => {
-        const now = playerReady ? player.getCurrentTime?.() : NaN;
+        const now = playerTime();
         if (!Number.isFinite(now)) return fail("The player is not ready. Type the time instead.");
         setSpan(key, Math.round(now * 1000) / 1000);
       }, "capture-button");
@@ -1485,11 +1532,12 @@ function renderQAEditor(focusKey = document.activeElement?.dataset?.focusKey) {
   for (const [key, group] of Object.entries(MODALITIES)) {
     const selected = q.required_modalities.includes(key);
     const button = qaButton(group.label, () => {
-      if (selected && q.annotations.some(e => cueModality(e.cue) === key)) return showToast(`${group.label} is used by an evidence line below. Change or remove that line first.`, true);
+      const used = q.annotations.findIndex(e => cueModality(e.cue) === key);
+      if (selected && used >= 0) return showToast(`${group.label} is used by evidence row ${used + 1}. Change or remove that row first.`, true);
       q.required_modalities = selected ? q.required_modalities.filter(m => m !== key) : [...q.required_modalities, key];
       if (selected) q.evidence_cues = q.evidence_cues.filter(c => !Object.hasOwn(group.cues, c));
       qaSave(q); renderQAEditor();
-    }, "qa-chip"); button.setAttribute("aria-pressed", String(selected)); broad.append(button);
+    }, "qa-chip"); button.setAttribute("aria-pressed", String(selected)); button.dataset.focusKey = `modality-${key}`; broad.append(button);
   }
   evidence.append(broad);
   for (const key of q.required_modalities) {
@@ -1498,9 +1546,11 @@ function renderQAEditor(focusKey = document.activeElement?.dataset?.focusKey) {
     for (const [cue, label] of Object.entries(group.cues)) {
       const selected = q.evidence_cues.includes(cue);
       const button = qaButton(label, () => {
-        if (selected && q.annotations.some(e => e.cue === cue)) return showToast(`${label} is used by an evidence line below. Change or remove that line first.`, true);
+        const used = q.annotations.findIndex(e => e.cue === cue);
+        if (selected && used >= 0) return showToast(`${label} is used by evidence row ${used + 1}. Change or remove that row first.`, true);
         q.evidence_cues = selected ? q.evidence_cues.filter(c => c !== cue) : [...q.evidence_cues, cue]; qaSave(q); renderQAEditor();
       }, "qa-chip small");
+      button.dataset.focusKey = `cue-chip-${cue}`;
       button.title = CUE_HELP[cue];
       button.setAttribute("aria-pressed", String(selected)); cues.append(button);
     }
@@ -1522,6 +1572,7 @@ function renderQAEditor(focusKey = document.activeElement?.dataset?.focusKey) {
   }, "text-button"));
   host.append(error, footer);
   resizeQAFields();
+  updateEvidencePlayhead(playerTime()); // the rows are new: mark again the ones the player is inside
   if (focusKey) host.querySelector(`[data-focus-key="${focusKey}"]`)?.focus();
 }
 $("qa-add").addEventListener("click", () => {
@@ -1573,6 +1624,7 @@ $("cancel-edit").addEventListener("click", async () => {
   resetDraft(); renderClips();
 });
 $("clips-search").addEventListener("input", renderClips);
+$("clips-empty-open").addEventListener("click", () => { setWorkspaceTab("clip", { focus: true }); });
 function clearLibraryFilters(render = true) {
   Object.assign(libraryFilter, { query: "", annotator: "", status: "", scenario: "" });
   $("library-search").value = "";
@@ -1630,7 +1682,7 @@ document.addEventListener("keydown", (event) => {
   if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
   if (clipForm && event.key.toLowerCase() === "i") { event.preventDefault(); captureTime("clip-start"); }
   if (clipForm && event.key.toLowerCase() === "o") { event.preventDefault(); captureTime("clip-end"); }
-  if (event.code === "Space" && !event.target.closest("button,a")) { event.preventDefault(); togglePlay(); }
+  if (event.code === "Space" && !event.target.closest("button,a,summary")) { event.preventDefault(); togglePlay(); }
   if (event.key === "?") $("help-dialog").showModal();
 });
 

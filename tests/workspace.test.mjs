@@ -1477,6 +1477,11 @@ test("choosing another clip ends an edit, after asking when it has unsaved chang
   assert.equal(state().editingId, b.id);
   assert.equal(w.node("qa-clip-select").value, b.id, "the selector stays on the clip being edited");
   assert.equal(w.node("clip-note").value, "B changed");
+  w.node("qa-clip-select").value = a.id; // the same refusal, this time through the selector, which has already changed
+  const refusedInSelector = w.node("qa-clip-select").fire("change");
+  await w.flush(); await w.confirm(false); await refusedInSelector;
+  assert.equal(w.node("qa-clip-select").value, b.id, "a refused choice in the selector is put back");
+  assert.equal(state().editingId, b.id);
 
   const agreed = sidebarClip(w, a.id).fire("click");
   await w.flush(); await w.confirm(true); await agreed;
@@ -1536,9 +1541,13 @@ test("the evidence timeline under the player follows the current question's rows
   assert.deepEqual([bar().style.left, bar().style.width], ["0%", "100%"], "the span covers the clip");
 
   const start = labelled("Evidence 1 span 1 start");
+  const firstBar = bar();
   await type("Evidence 1 span 1 start", "00:25");
-  assert.equal(labelled("Evidence 1 span 1 start"), start, "a span edit redraws the timeline, not the editor");
+  assert.equal(labelled("Evidence 1 span 1 start"), start, "a span edit leaves the editor's fields in place");
+  assert.equal(bar(), firstBar, "and moves the bar in place, so a click that is under way still lands on it");
   assert.deepEqual([bar().style.left, bar().style.width], ["50%", "50%"]);
+  assert.match(bar().title, /clip 00:15\.000–00:30\.000/);
+  assert.notEqual(bar().tabIndex, -1, "a bar can be reached with the keyboard");
 
   w.instances.at(-1).time = 32.5;
   labelled("Evidence 1 cue").value = "gaze"; await labelled("Evidence 1 cue").fire("change");
@@ -1548,6 +1557,14 @@ test("the evidence timeline under the player follows the current question's rows
   const head = card.querySelector(".ev-playhead");
   assert.equal(head.hidden, false); assert.equal(head.style.left, "75%", "the playhead is at the player position within the clip");
   assert.ok(bar().className.includes("is-now"));
+  const row = () => w.node("qa-editor").querySelector(".qa-evidence");
+  assert.ok(row().className.includes("is-now"), "the row in the editor is marked with its bar");
+  await bar().fire("mouseenter");
+  assert.ok(row().className.includes("is-linked") && bar().className.includes("is-linked"), "pointing at a bar marks its row");
+  await bar().fire("mouseleave"); await row().fire("mouseenter");
+  assert.ok(bar().className.includes("is-linked"), "and pointing at a row marks its bar");
+  await row().fire("mouseleave");
+  assert.ok(!bar().className.includes("is-linked"));
 
   const loaded = [];
   w.instances.at(-1).loadVideoById = (range) => loaded.push(JSON.parse(JSON.stringify(range)));
@@ -1565,6 +1582,75 @@ test("the evidence timeline under the player follows the current question's rows
   assert.equal(card.hidden, false);
   await all().find((n) => n.attributes["aria-label"] === "Remove evidence 1").click();
   assert.equal(card.hidden, true, "a question without rows has no timeline");
+});
+
+test("the timeline shows no player position while the player is not ready or holds another video", async () => {
+  const { w } = await evidenceEditor();
+  const card = w.node("evidence-timeline");
+  const head = () => card.querySelector(".ev-playhead");
+  const bar = () => card.querySelector(".ev-seg");
+  const track = () => card.querySelector(".ev-overview");
+  w.instances.at(-1).time = 20;
+  await w.node("tab-clip").fire("click"); await w.node("tab-questions").fire("click"); // draws the timeline again
+  assert.equal(head().hidden, false);
+  assert.ok(bar().className.includes("is-now"));
+  assert.ok(!track().className.includes("is-static"));
+
+  await w.node("retry-player").fire("click"); // the player is loaded again and is not ready yet
+  assert.equal(head().hidden, true, "no position from a player that is not ready");
+  assert.ok(!bar().className.includes("is-now"));
+  assert.ok(track().className.includes("is-static"), "and the track does not look clickable");
+  await w.flush(); w.instances.at(-1).ready();
+  assert.ok(!track().className.includes("is-static"));
+
+  // A second video whose player is ready and far into it, then back to the first before its player is.
+  const first = w.api.state().activeId;
+  w.api.addVideo("dQw4w9WgXcQ"); await w.flush(); w.instances.at(-1).ready(); w.instances.at(-1).time = 20;
+  w.api.selectVideo(first);
+  assert.equal(card.hidden, false, "the first video's question is shown again");
+  assert.equal(head().hidden, true, "the other video's position is not drawn on it");
+  assert.ok(!bar().className.includes("is-now"));
+});
+
+test("the clip form's heading follows the clip's number, and Edit on the clip in edit opens its form", async () => {
+  const w = workspace();
+  w.api.addVideo("M7lc1UVf-VE");
+  for (const [start, end, note] of [["1", "5", "A"], ["10", "15", "B"], ["20", "25", "C"]]) { w.fill(start, end, note); w.api.saveClip(); }
+  const c = w.api.state().project.videos[0].clips.find((clip) => clip.note === "C");
+  await w.api.editClip(c);
+  w.node("clip-note").value = "C changed";
+  assert.equal(w.node("editor-title").textContent, "Edit clip 003");
+  const descendants = (node) => node.children.flatMap((child) => [child, ...descendants(child)]);
+  const rowButton = (label) => descendants(w.node("clips-body")).find((n) => n.attributes["aria-label"] === label);
+  await w.node("tab-clips").fire("click");
+  const removed = rowButton("Delete clip 001").click();
+  await w.flush(); await w.confirm(true); await removed;
+  assert.equal(w.api.state().editingId, c.id, "the edit goes on");
+  assert.equal(w.node("clip-note").value, "C changed");
+  assert.equal(w.node("current-clip-title").textContent, "Clip 002");
+  assert.equal(w.node("editor-title").textContent, "Edit clip 002", "the heading names the clip by its number now");
+
+  assert.deepEqual(shownPanels(w), ["clips"]);
+  await rowButton("Edit clip 002").click();
+  assert.deepEqual(shownPanels(w), ["clip"], "Edit on the clip that is already being edited opens its form");
+  assert.equal(w.document.activeElement, w.node("clip-start"));
+  assert.equal(w.node("clip-note").value, "C changed", "without touching the unsaved changes");
+});
+
+test("Space on a fold or a button is left to it; elsewhere it plays or pauses", async () => {
+  const h = workspace();
+  h.api.addVideo("M7lc1UVf-VE"); h.resolveAPI(); await h.flush(); h.instances.at(-1).ready();
+  h.instances.at(-1).getPlayerState = () => 2;
+  const space = (inside) => {
+    let prevented = false;
+    h.document.listeners.keydown.forEach((handler) => handler({ key: " ", code: "Space", target: { matches: () => false, closest: (selector) => selector.split(",").includes(inside) ? {} : null }, preventDefault() { prevented = true; } }));
+    return prevented;
+  };
+  assert.equal(space("summary"), false, "a fold opens or closes");
+  assert.equal(space("button"), false);
+  assert.equal(h.instances.at(-1).played ?? 0, 0);
+  assert.equal(space("div"), true);
+  assert.equal(h.instances.at(-1).played, 1);
 });
 
 test("the question editor is one column: question and options, evidence rows, then the modality labels", async () => {

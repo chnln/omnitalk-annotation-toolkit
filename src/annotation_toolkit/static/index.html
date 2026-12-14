@@ -118,6 +118,7 @@
             <div class="video-card-footer"><span class="status-dot muted"></span><span id="player-footnote">Playback needs internet · Times can also be entered manually</span><button class="text-button keyboard-help" id="keyboard-help">Shortcuts <kbd>?</kbd></button></div>
           </section>
           <section class="timeline-card" id="evidence-timeline" aria-label="Evidence timeline of the current question" hidden></section>
+          <div id="downloads-mount"></div>
         </div>
 
         <div class="workspace-editor" id="workspace-editor">
@@ -165,7 +166,7 @@
           <div class="workspace-panel" id="panel-clips" role="tabpanel" aria-labelledby="tab-clips" hidden>
         <section class="clips-card" aria-labelledby="clips-heading">
           <div class="clips-heading"><div><h2 id="clips-heading">Clips <span class="count-pill" id="clip-count">0</span></h2><p id="clips-description">Load a video, then add clips to this list.</p></div><div class="clips-actions"><label class="clip-search"><svg class="icon"><use href="#i-search"/></svg><input id="clips-search" placeholder="Search notes, tags, scenarios or questions" aria-label="Search notes, tags, scenarios or questions"></label><button class="button secondary" id="download-all-clips" type="button" disabled><svg class="icon"><use href="#i-download"/></svg>Download all</button></div></div>
-          <div class="clips-empty" id="clips-empty"><span class="empty-bookmark"><svg class="icon"><use href="#i-bookmark"/></svg></span><h3>No clips yet</h3><p>Mark the start and end, add your observations, then click Add clip.</p><span class="empty-step"><kbd>I</kbd><span>Mark start</span><span class="step-dash"></span><kbd>O</kbd><span>Mark end</span></span></div>
+          <div class="clips-empty" id="clips-empty"><span class="empty-bookmark"><svg class="icon"><use href="#i-bookmark"/></svg></span><h3>No clips yet</h3><p>In the Clip panel, mark the start and end, add your observations, then click Add clip.</p><button class="button secondary" id="clips-empty-open" type="button">Open the Clip panel</button></div>
           <div class="table-scroll" id="clips-table-container" hidden><table><thead><tr><th scope="col">Clip</th><th scope="col">Time range</th><th scope="col">Note</th><th scope="col">Scenario · tags</th><th scope="col" class="actions-heading">Actions</th></tr></thead><tbody id="clips-body"></tbody></table></div>
           <div class="no-results" id="no-results" hidden>No matching clips. Try another search.</div>
           <div class="clips-footer"><svg class="icon"><use href="#i-check"/></svg><span>Clips and their questions are annotations. Saved in this browser; Export JSON creates a file.</span><span class="json-badge">.json</span></div>

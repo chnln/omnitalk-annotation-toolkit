@@ -52,7 +52,7 @@ export function timeTrack({ className, label, playable = true, onSeek = null }) 
   node.addEventListener("click", (event) => {
     if (!playable) return;
     const box = node.getBoundingClientRect();
-    if (box.width > 0) onSeek?.((event.clientX - box.left) / box.width);
+    if (box.width > 0) onSeek?.(Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)));
   });
   const head = el("span", "ev-playhead");
   head.hidden = true;

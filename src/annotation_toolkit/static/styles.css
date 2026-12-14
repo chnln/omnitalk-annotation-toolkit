@@ -137,9 +137,11 @@
 .workspace .video-card-heading .subtle-link, .workspace .video-card-heading .download-video-button { flex:none; white-space:nowrap; }
 .workspace .source-helper { padding:0 14px 8px; }
 .workspace.has-video .source-helper { display:none; }
+.workspace.has-video .video-card:has(.source-loader:focus-within) .source-helper, .workspace.has-video .source-helper:is(:hover, :focus-within) { display:flex; }
 .workspace #source-error { margin:0; padding:0 14px 8px; }
 .workspace #source-error[hidden] { display:none; }
-.workspace .clips-card { margin-top:0; }
+.workspace .clips-card, .workspace .downloads-card { margin-top:0; }
+#downloads-mount:not(:has(.downloads-card:not([hidden]))) { display:none; }
 .workspace .video-meta { flex-wrap:wrap; gap:6px 10px; padding:8px 14px 4px; }
 .workspace .video-meta input { flex:1 1 180px; min-width:0; }
 .workspace .video-copy-actions { padding:0; gap:5px; }
@@ -154,15 +156,21 @@ body.sidebar-collapsed .workspace-stats { display:none; }
 .timeline-card[hidden] { display:none; }
 .timeline-card .evidence-strip-head .form-label { margin:0 auto 0 0; font-size:12px; font-weight:600; color:#35424b; }
 .timeline-context { font-size:11px; color:#6e767d; }
+/* Many rows scroll inside the card, keys and lanes together, so the player above stays where it is. */
+.timeline-card .ev-lanes { max-height:clamp(150px, 34vh, 320px); overflow-y:auto; }
+/* A bar and its row in the editor are marked together: while the player is inside the span, and while either is pointed at. */
+.workspace .qa-evidence.is-now { border-color:#35424b; }
+.workspace .qa-evidence.is-linked, .workspace .qa-evidence.is-now.is-linked { border-color:var(--green); box-shadow:0 0 0 1px var(--green); }
+.timeline-card .ev-seg.is-linked { box-shadow:0 0 0 2px var(--green); z-index:1; }
 .workspace-bar { position:sticky; top:0; z-index:3; display:grid; gap:8px; background:var(--bg); padding-bottom:2px; }
 .current-clip { display:flex; align-items:center; gap:6px; min-width:0; }
 .current-clip[hidden] { display:none; }
 .current-clip select { flex:1; min-width:0; padding:7px 8px; border:1px solid #cdd9d2; border-radius:6px; background:white; font-size:12px; color:var(--text); }
 .current-clip .button { padding:7px 11px; font-size:12px; white-space:nowrap; }
-.current-clip .ref-copy { font-family:var(--mono); font-weight:600; color:var(--green-dark); cursor:copy; max-width:14ch; overflow:hidden; text-overflow:ellipsis; }
+.current-clip .ref-copy { display:block; font-family:var(--mono); font-weight:600; color:var(--green-dark); cursor:copy; max-width:14ch; overflow:hidden; text-overflow:ellipsis; }
 .current-clip .ref-copy[hidden] { display:none; }
 .step-button { flex:none; width:30px; height:32px; border:1px solid #cdd9d2; border-radius:6px; background:white; color:#35424b; font-size:16px; line-height:1; }
-.step-button:disabled { color:#b4bcc0; background:#f6f8f8; }
+.step-button:disabled { background:#f6f8f8; }
 .workspace-tabs { display:flex; gap:2px; border-bottom:1px solid #dfe5e5; }
 .workspace-tab { display:inline-flex; align-items:center; gap:6px; border:0; border-bottom:2px solid transparent; margin-bottom:-1px; background:none; padding:8px 12px; font-size:13px; font-weight:600; color:#56616d; }
 .workspace-tab[aria-selected="true"] { color:var(--green-dark); border-bottom-color:var(--green); }
@@ -208,6 +216,8 @@ body.sidebar-collapsed .sidebar-clips { display:none; }
 /* Questions panel: the tab names it, the question list is a row of chips, the editor one column. */
 .workspace .qa-heading h2 { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
 .workspace .qa-heading { align-items:center; }
+.workspace .qa-card { margin:0; padding:14px 16px; border-radius:10px; }
+.workspace .editor-hint { text-align:center; }
 .workspace .qa-heading p { margin:0; }
 .workspace .qa-layout { grid-template-columns:minmax(0,1fr); gap:12px; margin-top:10px; }
 .workspace #qa-list { flex-direction:row; flex-wrap:wrap; gap:6px; overflow:visible; padding:0; }
@@ -230,7 +240,7 @@ body.sidebar-collapsed .sidebar-clips { display:none; }
 .workspace .qa-span > :nth-child(4) { grid-area:1 / 3; }
 .workspace .qa-span > :nth-child(5) { grid-area:1 / 4; }
 .workspace .qa-span > :nth-child(6) { grid-area:2 / 4; justify-self:start; }
-.workspace .qa-span > :nth-child(7) { grid-area:2 / 5; justify-self:end; white-space:nowrap; }
+.workspace .qa-span > :nth-child(7) { grid-area:3 / 2 / 4 / 6; justify-self:start; white-space:nowrap; }
 .workspace .qa-span > :nth-child(8) { grid-area:1 / 5; justify-self:end; }
 .workspace .qa-span-time.time-input { width:100%; min-width:0; }
 /* All clips, in the panel: each table row becomes a block, so the five columns need no sideways scrolling. */
@@ -245,7 +255,7 @@ body.sidebar-collapsed .sidebar-clips { display:none; }
 .workspace .clips-card td:nth-child(2) { grid-column:1; }
 /* From 721 px the page fills the window, and the layout follows the room the Annotate view has, which also depends on whether the library is collapsed. */
 @media(min-width:721px) {
-  .app-layout main { container:annotate / inline-size; display:flex; flex-direction:column; overflow:hidden; padding-top:16px; padding-bottom:12px; }
+  .app-layout main { container:annotate / size; display:flex; flex-direction:column; overflow:hidden; padding-top:16px; padding-bottom:12px; }
   .workspace { flex:1; min-height:0; }
   /* Enough room: two columns that scroll on their own. The player takes what the rest of its column leaves, so a taller timeline makes it lower before the column starts to scroll. */
   @container annotate (min-width:900px) {
@@ -262,14 +272,22 @@ body.sidebar-collapsed .sidebar-clips { display:none; }
     .workspace { display:flex; flex-direction:column; overflow-y:auto; padding-right:4px; }
     .workspace > * { flex:none; }
     .workspace-bar { position:static; }
+    .workspace .player-stage { max-height:55cqh; }
   }
 }
-/* One column in a window high enough to share: the video card stays at the top while the panels scroll under it. */
-@media(min-width:721px) and (min-height:620px) {
-  @container annotate (max-width:899.98px) {
+/* One column with enough height to share: the video card stays at the top while the panels scroll under it. The height is the
+   view's own, after the bars and notices above it, and the player takes a quarter of it, so the panels keep the larger part.
+   With less height the card scrolls away with the page. */
+@media(min-width:721px) {
+  @container annotate (max-width:899.98px) and (min-height:500px) {
     .workspace-player { display:contents; }
     .workspace .video-card { position:sticky; top:0; z-index:4; box-shadow:0 6px 10px -6px #23302a33; }
-    .workspace .player-stage { aspect-ratio:auto; height:clamp(160px, 28vh, 300px); min-height:0; }
-    .workspace .video-card-footer { display:none; }
+    .workspace .player-stage { aspect-ratio:auto; height:clamp(130px, 25cqh, 300px); min-height:0; max-height:none; }
+    .workspace .video-card-footer, .workspace.has-video .video-copy-actions { display:none; }
   }
+}
+/* A narrow window: the library is a strip across the top, so the current video's clips are not listed in it (the bar above the panels switches clips). */
+@media(max-width:720px) {
+  .sidebar-clips { display:none; }
+  .workspace-stats { grid-column:1 / -1; margin:0; }
 }
