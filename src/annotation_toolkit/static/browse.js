@@ -17,7 +17,7 @@ const OPTIONS = pageOptions(typeof location === "undefined" ? "" : location.sear
 
 let datasets = [];
 let activeId = null;
-let prefs = { view: "annotate", tab: "questions", hide_answers: false, active_id: null, sources: {} };
+let prefs = { view: "annotate", tab: "questions", hide_answers: false, list_collapsed: false, active_id: null, sources: {} };
 let drive = { map: {}, name: "", imported_at: null };
 // One evidence annotation file for all QA files, joined to the open one by question_id. The text is stored as read.
 const NO_EVIDENCE = { name: "", imported_at: null, text: "", parsed: null };
@@ -590,7 +590,41 @@ function renderList({ reselect = false } = {}) {
     return item;
   }));
   if (!matching.length) $("browse-list").append(el("p", "browse-list-empty", "No matching questions. Try another search or filter."));
+  renderListBar();
   return index !== before;
+}
+
+/* The question list can be hidden; a bar above the question then moves through the listed questions. */
+const listedIndexes = () => [...$("browse-list").querySelectorAll(".browse-item")].map((item) => Number(item.dataset.index));
+
+function renderListBar() {
+  const collapsed = !!prefs.list_collapsed;
+  $("browse-grid").classList.toggle("list-collapsed", collapsed);
+  $("browse-list-card").hidden = collapsed;
+  $("browse-list-bar").hidden = !collapsed;
+  $("browse-list-show").setAttribute("aria-expanded", String(!collapsed));
+  $("browse-list-hide").setAttribute("aria-expanded", String(!collapsed));
+  const listed = listedIndexes();
+  const position = listed.indexOf(currentIndex());
+  const total = current()?.lines.length ?? 0;
+  $("browse-position").textContent = position < 0 ? "" : `Question ${position + 1} of ${listed.length}${listed.length === total ? "" : ` listed (${total} in the file)`}`;
+  $("browse-prev").disabled = position <= 0;
+  $("browse-next").disabled = position < 0 || position >= listed.length - 1;
+}
+
+function setListCollapsed(collapsed) {
+  prefs.list_collapsed = collapsed;
+  savePrefs();
+  renderListBar();
+  fitChoices(); // the columns changed width
+  (collapsed ? $("browse-list-show") : $("browse-list-hide")).focus?.();
+}
+
+/** Select the listed question before (-1) or after (+1) the shown one. */
+function step(direction) {
+  const listed = listedIndexes();
+  const next = listed[listed.indexOf(currentIndex()) + direction];
+  if (next !== undefined) select(next);
 }
 
 /** After a filter change: re-render the list and, only if the selection moved, the detail and player. */
@@ -606,6 +640,7 @@ function select(index) {
   for (const item of $("browse-list").querySelectorAll(".browse-item")) {
     if (item.dataset.index === String(index)) item.setAttribute("aria-current", "true"); else item.removeAttribute?.("aria-current");
   }
+  renderListBar();
   renderDetail();
   renderVideo();
 }
@@ -660,7 +695,7 @@ function renderDetail() {
   formTarget = { id: dataset.id, index: currentIndex() };
   const header = el("div", "browse-detail-heading");
   const titles = el("div");
-  titles.append(el("span", "section-kicker", `LINE ${line.number} OF ${dataset.name.toUpperCase()}`), el("h2", "", data && typeof data.question_id === "string" && data.question_id ? data.question_id : `Line ${line.number}`));
+  titles.append(el("span", "section-kicker", `LINE ${line.number} OF ${dataset.name.toUpperCase()}`), el("h2", "browse-detail-title", data && typeof data.question_id === "string" && data.question_id ? data.question_id : `Line ${line.number}`));
   const badges = el("div", "browse-item-badges");
   badges.id = "browse-detail-badges";
   const actions = el("div", "browse-detail-actions");
@@ -692,6 +727,7 @@ function renderDetail() {
   detail.replaceChildren(header, lineProblems, top, body);
   videoKey = null;
   refreshDetail();
+  fitChoices();
   if (focusKey) detail.querySelector(`[data-key="${focusKey}"]`)?.focus();
 }
 
@@ -782,11 +818,20 @@ function choicesEditor(data) {
       for (const other of list.children) other.classList.toggle("is-correct", other.dataset.choice === key);
     });
     const letter = el("span", "choice-letter", key);
-    const input = el("input");
+    // A text area that grows with its text, so a long choice wraps and is read whole. It stays one line of text:
+    // Enter finishes the edit and pasted line breaks become spaces.
+    const input = el("textarea", "choice-text");
+    input.rows = 1;
     input.value = typeof text === "string" ? text : JSON.stringify(text);
     input.dataset.key = `choice:${key}`;
     input.setAttribute("aria-label", `Choice ${key}`);
-    input.addEventListener("change", () => commit((next) => { next.choices[key] = input.value; }));
+    input.addEventListener("input", () => fitTextarea(input));
+    input.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); input.blur?.(); } });
+    input.addEventListener("change", () => {
+      input.value = input.value.replace(/\s*\r?\n\s*/g, " ");
+      fitTextarea(input);
+      commit((next) => { next.choices[key] = input.value; });
+    });
     const remove = button("", () => commit((next) => J.removeChoice(next, key), { rebuild: true }), "icon-button");
     remove.setAttribute("aria-label", `Remove choice ${key}`);
     remove.title = `Remove choice ${key}; later letters move up`;
@@ -801,6 +846,16 @@ function choicesEditor(data) {
   if (!J.choicesInOrder(choices)) actions.append(button("Re-letter A, B, C…", () => commit((next) => J.reletterChoices(next), { rebuild: true }), "text-button"));
   wrapper.append(label, list, actions, errorsFor("choices"));
   return wrapper;
+}
+
+/** Make a text area as tall as its text. Needs the node in the page; does nothing where heights are not measured. */
+function fitTextarea(node) {
+  if (typeof node.scrollHeight !== "number" || !node.scrollHeight) return;
+  node.style.height = "auto";
+  node.style.height = `${node.scrollHeight}px`;
+}
+function fitChoices() {
+  for (const node of $("browse-detail").querySelectorAll(".choice-text")) fitTextarea(node);
 }
 
 function extraKeys(data) {
@@ -1529,6 +1584,11 @@ $("browse-hide-answers").addEventListener("change", () => {
   savePrefs();
 });
 $("browse-undo").addEventListener("click", undo);
+$("browse-list-hide").addEventListener("click", () => setListCollapsed(true));
+$("browse-list-show").addEventListener("click", () => setListCollapsed(false));
+$("browse-prev").addEventListener("click", () => step(-1));
+$("browse-next").addEventListener("click", () => step(1));
+window.addEventListener("resize", () => fitChoices());
 $("browse-list").addEventListener("keydown", (event) => {
   if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
   const items = [...$("browse-list").querySelectorAll(".browse-item")];

@@ -1419,6 +1419,59 @@ test("Browse restores its files, edits and view from its own keys after a reload
   assert.equal(reloaded.api.state().project.videos.length, 0);
 });
 
+test("Browse hides and shows the question list, steps through the listed questions, and remembers the choice", async () => {
+  const h = workspace([], { browse: true });
+  await h.node("view-browse").fire("click");
+  await browseImport(h, fakeFile("example.jsonl", qaExample));
+  const shownLine = () => h.browseAPI.state().datasets[0].lines.findIndex((line) => line.data.question_id === h.node("browse-detail").querySelector(".browse-detail-title").textContent);
+  assert.equal(h.node("browse-list-bar").hidden, true, "the list is shown at first");
+  assert.equal(h.node("browse-list-card").hidden, false);
+  await h.node("browse-list-hide").fire("click");
+  assert.equal(h.node("browse-list-card").hidden, true);
+  assert.equal(h.node("browse-list-bar").hidden, false);
+  assert.ok(h.node("browse-grid").className.includes("list-collapsed"));
+  assert.equal(h.node("browse-position").textContent, "Question 1 of 4");
+  assert.equal(h.node("browse-prev").disabled, true);
+  await h.node("browse-next").fire("click");
+  assert.equal(shownLine(), 1);
+  assert.equal(h.node("browse-position").textContent, "Question 2 of 4");
+  await h.node("browse-next").fire("click"); await h.node("browse-next").fire("click");
+  assert.equal(shownLine(), 3);
+  assert.equal(h.node("browse-next").disabled, true);
+  await h.node("browse-prev").fire("click");
+  assert.equal(shownLine(), 2);
+  // A filter narrows what the bar steps through.
+  h.node("browse-search").value = "Demo-001"; await h.node("browse-search").fire("input");
+  assert.equal(h.node("browse-position").textContent, "Question 1 of 2 listed (4 in the file)");
+  // The choice survives a reload; the data is untouched.
+  const reloaded = workspace([...h.storage], { browse: true });
+  assert.equal(reloaded.node("browse-list-card").hidden, true);
+  assert.equal(reloaded.node("browse-list-bar").hidden, false);
+  assert.equal(jsonl.exportJsonl(reloaded.browseAPI.state().datasets[0]), qaExample);
+  await reloaded.node("browse-list-show").fire("click");
+  assert.equal(reloaded.node("browse-list-card").hidden, false);
+  assert.equal(reloaded.node("browse-list-bar").hidden, true);
+  assert.ok(!reloaded.node("browse-grid").className.includes("list-collapsed"));
+});
+
+test("Browse choices are text areas that wrap, stay one line of text, and finish on Enter", async () => {
+  const h = workspace([], { browse: true });
+  await h.node("view-browse").fire("click");
+  await browseImport(h, fakeFile("example.jsonl", qaExample));
+  const choice = h.node("browse-detail").querySelector('[data-key="choice:A"]');
+  assert.equal(choice.tagName, "TEXTAREA");
+  assert.equal(choice.rows, 1);
+  assert.ok(choice.className.includes("choice-text"));
+  let prevented = false; let blurred = false;
+  choice.blur = () => { blurred = true; };
+  await choice.fire("keydown", { key: "Enter", preventDefault() { prevented = true; } });
+  assert.ok(prevented && blurred, "Enter does not add a line break; it leaves the field");
+  choice.value = "The man in the grey coat,\n  who sits by the door";
+  await choice.fire("change");
+  assert.equal(h.browseAPI.state().datasets[0].lines[0].data.choices.A, "The man in the grey coat, who sits by the door");
+  assert.equal(choice.value, "The man in the grey coat, who sits by the door");
+});
+
 test("Browse edits stay on the shown line when a filter stops matching it, and filters do not reload the player", async () => {
   const h = workspace([], { browse: true });
   await h.node("view-browse").fire("click");
