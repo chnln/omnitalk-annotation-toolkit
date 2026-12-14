@@ -146,7 +146,7 @@ function workspace(savedStorage = [], { mode = "local", failSidebarStorage = fal
   });
   vm.runInContext(timelineModule, context, { filename: "timeline.js" });
   vm.runInContext(`${appSource}\nglobalThis.workspaceAPI = {
-    addVideo, selectVideo, editClip, saveClip, exportProject, updatePlayer,
+    addVideo, selectVideo, editClip, saveClip, exportProject, updatePlayer, seek,
     state: () => ({ project, activeId, editingId, drafts, player, playerReady, mediaDuration, playerGeneration, storageBlocked, memoryNeedsBackup }),
   };`, context, { filename: "app.js" });
   const api = context.workspaceAPI;
@@ -1287,6 +1287,26 @@ test("the player's step buttons move by 5 s, 0.1 s and about one frame, pause fo
   moveTo(1);
   for (let i = 0; i < 25; i++) await h.node("step-forward-frame").click();
   assert.equal(player.time, 2, "25 frame steps are one second");
+});
+
+test("a short seek while the video plays is not taken for arrived on the old reading (issue #35)", async () => {
+  const { w, span, all } = await evidenceEditor();
+  const player = w.instances.at(-1);
+  let asked = null;
+  player.seekTo = (time) => { asked = time; };
+  player.getPlayerState = () => 1; // playing
+  const capture = (text) => all().find((n) => n.tagName === "BUTTON" && n.textContent === text);
+
+  player.time = 17.315;
+  w.api.seek(17.5);
+  assert.equal(asked, 17.5);
+  assert.equal(player.time, 17.315, "the player still reports the position from before the seek");
+  await capture("Set start here").click();
+  assert.equal(span().start_seconds, 17.5, "the capture stores the position asked for, 0.185 s on");
+  // The player lands and plays on: its own reading is used again.
+  player.time = 17.56;
+  await capture("Set end here").click();
+  assert.equal(span().end_seconds, 17.56);
 });
 
 test("a step or a capture right after a seek goes by the position asked for, until the player reports it (issue #35)", async () => {

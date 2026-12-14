@@ -62,16 +62,22 @@ export function steppedTime(from, step, duration = null) {
 /**
  * The position to go by while our own seek may still be on its way. A player seeks asynchronously and goes on
  * reporting where it was for a moment, so a time read right after a seek would be the old one. `pending` is the seek:
- * the time asked for, and whether the video was playing (`moving`). The time asked for is used until the player
- * reports it. A paused video has arrived when it reports that very time; a playing one, when its reading is within
- * a quarter of a second before that time or no further on than playback (at most 2×) can have taken it. After 2 s
- * the player's reading is used whatever it is. Returns the position and whether the seek has arrived.
+ * the time asked for, whether the video was playing (`moving`), and the player's reading when it was asked (`from`).
+ * The time asked for is used until the player reports it. A paused video has arrived when it reports that very time;
+ * a playing one, when its reading is within a quarter of a second before that time or no further on than playback
+ * (at most 2×) can have taken it. A seek of under a quarter of a second fits that while the player still reports
+ * the old position, so for the first quarter of a second a reading that playback from `from` explains is taken for
+ * the old position. After 2 s the player's reading is used whatever it is. Returns the position and whether the
+ * seek has arrived.
  */
 export function positionAfterSeek({ reported, pending, waitedMs }) {
   if (!pending) return { time: reported, arrived: true };
   if (!Number.isFinite(reported)) return { time: pending.time, arrived: false };
   const ahead = reported - pending.time;
-  const arrived = waitedMs > 2000 || (pending.moving ? ahead > -0.25 && ahead <= waitedMs / 1000 * 2 + 0.25 : Math.abs(ahead) < 0.0005);
+  const playedOn = waitedMs / 1000 * 2;
+  const sinceAsked = reported - pending.from;
+  const maybeOld = waitedMs <= 250 && Number.isFinite(sinceAsked) && sinceAsked > -0.0005 && sinceAsked <= playedOn + 0.05;
+  const arrived = waitedMs > 2000 || (pending.moving ? !maybeOld && ahead > -0.25 && ahead <= playedOn + 0.25 : Math.abs(ahead) < 0.0005);
   return { time: arrived ? reported : pending.time, arrived };
 }
 

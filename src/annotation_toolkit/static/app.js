@@ -59,7 +59,7 @@ let apiPromise = null;
 let mediaDuration = 0;
 let preview = null;
 let playbackBounded = false;
-let pendingSeek = null; // our last seek while the player may not have reached it: { time, moving, at }
+let pendingSeek = null; // our last seek while the player may not have reached it: { time, moving, from, at }
 let toastTimer;
 let memoryNeedsBackup = false;
 let storageBlocked = false;
@@ -917,7 +917,7 @@ function seek(time, { pause = false } = {}) {
   const bounded = Math.max(0, Math.min(knownDuration() ?? Infinity, time));
   const state = player.getPlayerState?.();
   if (pause) player.pauseVideo();
-  pendingSeek = { time: bounded, moving: !pause && (state === 1 || state === 3), at: Date.now() };
+  pendingSeek = { time: bounded, moving: !pause && (state === 1 || state === 3), from: player.getCurrentTime?.(), at: Date.now() };
   player.seekTo(bounded, true);
   // From any state but paused, YouTube starts playing after a seek; a small step leaves the video paused.
   if (pause && state !== 2) player.pauseVideo();
