@@ -1570,6 +1570,15 @@ test("Browse joins an evidence file to the open QA file, marks and filters quest
   assert.equal(cards[2].querySelectorAll(".ev-seg").length, 2, "one bar per span");
   assert.equal(h.node("browse-video").querySelectorAll(".evidence-strip").length, 1);
   assert.equal(h.node("browse-video").querySelector(".ev-overview").querySelectorAll(".ev-seg").length, 4);
+  // Before each lane, and on each card, the row's number in the file and the code of its modality.
+  const strip = h.node("browse-video").querySelector(".evidence-strip");
+  const keys = (root) => root.querySelectorAll(".ev-key").map((key) => key.children.map((part) => part.textContent).join(" "));
+  assert.deepEqual(keys(strip.querySelector(".ev-gutter")), ["2 GZ", "1 SC", "3 AC"]);
+  assert.deepEqual(cards.map((card) => keys(card)[0]), ["2 GZ", "1 SC", "3 AC"]);
+  assert.ok(strip.querySelector(".ev-gutter").querySelector(".ev-code").className.includes("visual"));
+  assert.deepEqual(strip.querySelectorAll(".ev-lane").map((lane) => lane.style.height), ["14px", "14px", "14px"]);
+  // The legend lists only this question's modalities, by group.
+  assert.deepEqual(strip.querySelectorAll(".ev-legend-group").map((group) => group.textContent), ["AudioSCSpeech Content", "VisualGZGazeACAction"]);
 
   // A span plays from start_time + span start (Demo-001 starts at 00:00:10.000).
   const player = h.instances.at(-1);
@@ -1640,6 +1649,8 @@ test("Browse reports evidence ids that do not match, names near misses, and show
   assert.match(report, /1 span reaches past the clip end: Demo-001_Q1 row 1/);
   const card = h.node("browse-evidence").querySelector(".ev-row");
   assert.ok(card.querySelector(".ev-mod").className.includes("other"), "an unknown modality is shown neutrally");
+  assert.equal(card.querySelector(".ev-code"), null, "and gets no code");
+  assert.deepEqual(h.node("browse-video").querySelectorAll(".ev-legend-group").map((group) => group.textContent), ["Unknown modality name"]);
   assert.ok(card.querySelector(".ev-seg").className.includes("outside"));
   assert.match(card.textContent, /Outside clip/);
   assert.match(h.node("browse-evidence").textContent, /Row 1: unknown modality “Telepathy”/);
