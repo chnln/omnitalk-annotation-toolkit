@@ -958,15 +958,15 @@ function previewInterval(start, end) {
   $("player-footnote").textContent = `Previewing ${clock(start)} – ${clock(end)}`;
 }
 
-/** The tooltip of a button that takes the player position, with that position when there is one. */
-function captureHint() {
+/** The tooltip of a button that puts the player position into a time field, with that position when there is one. */
+function captureHint(edge) {
   const now = playerTime();
-  return Number.isFinite(now) && now >= 0 ? `Take the player's current position (${clock(now)})` : "Take the player's current position";
+  return `Set the ${edge} to the player's position${Number.isFinite(now) && now >= 0 ? ` (${clock(now)})` : ""}`;
 }
 /** Keeps a capture button's tooltip at the position it would take, each time the button is pointed at or focused. */
-function showsCaptureHint(button) {
-  button.title = captureHint();
-  for (const name of ["pointerenter", "focus"]) button.addEventListener(name, () => { button.title = captureHint(); });
+function showsCaptureHint(button, edge) {
+  button.title = captureHint(edge);
+  for (const name of ["pointerenter", "focus"]) button.addEventListener(name, () => { button.title = captureHint(edge); });
   return button;
 }
 
@@ -1503,11 +1503,16 @@ function renderEvidenceEditor(q, clip) {
         });
         return input;
       });
-      const capture = (key) => showsCaptureHint(qaButton(key === "start_seconds" ? "Set start here" : "Set end here", () => {
-        const now = playerTime();
-        if (!Number.isFinite(now)) return fail("The player is not ready. Type the time instead.");
-        setSpan(key, Math.round(now * 1000) / 1000);
-      }, "capture-button"));
+      const capture = (key) => {
+        const edge = key === "start_seconds" ? "start" : "end";
+        const button = qaButton("Use player time", () => {
+          const now = playerTime();
+          if (!Number.isFinite(now)) return fail("The player is not ready. Type the time instead.");
+          setSpan(key, Math.round(now * 1000) / 1000);
+        }, "capture-button");
+        button.setAttribute("aria-label", `Use player time for evidence ${i + 1} span ${j + 1} ${edge}`);
+        return showsCaptureHint(button, edge);
+      };
       const play = actionButton(`Play evidence ${i + 1} span ${j + 1}`, "play", () => previewInterval(span.start_seconds, span.end_seconds));
       play.dataset.action = "play-evidence";
       play.disabled = !playerReady;
@@ -1693,7 +1698,7 @@ $("seek-range").addEventListener("input", () => seek(Number($("seek-range").valu
 $("playback-rate").addEventListener("change", () => { if (playerReady) player.setPlaybackRate(Number($("playback-rate").value)); });
 $("capture-start").addEventListener("click", () => captureTime("clip-start"));
 $("capture-end").addEventListener("click", () => captureTime("clip-end"));
-for (const id of ["capture-start", "capture-end"]) showsCaptureHint($(id));
+showsCaptureHint($("capture-start"), "start"); showsCaptureHint($("capture-end"), "end");
 $("preview-draft").addEventListener("click", () => {
   try { const clip = draftClip(); previewInterval(clip.start_seconds, clip.end_seconds); }
   catch (error) { fieldError("clip-error", error.message); }

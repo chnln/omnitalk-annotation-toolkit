@@ -1047,7 +1047,7 @@ test("evidence lines take a cue, content, playhead or typed spans, guard their c
   labelled("Evidence 1 span 1 end").value = "00:41"; await labelled("Evidence 1 span 1 end").fire("change");
   assert.equal(q().annotations[0].spans[0].end_seconds, 14.346, "a span outside the clip is refused");
   w.instances.at(-1).time = 20;
-  await button("Set end here").click();
+  await labelled("Use player time for evidence 1 span 1 end").click();
   assert.equal(q().annotations[0].spans[0].end_seconds, 20);
   await button("+ Add time span").click();
   labelled("Evidence 1 span 2 end").value = "00:32.5"; await labelled("Evidence 1 span 2 end").fire("change");
@@ -1234,8 +1234,8 @@ test("moving a span's start past its end carries the end along within the clip (
   assert.deepEqual(span(), { start_seconds: 20, end_seconds: 40 }, "a start before the end changes only the start");
   await type("Evidence 1 span 1 end", "00:22");
   w.instances.at(-1).time = 35;
-  await all().filter((n) => n.tagName === "BUTTON" && n.textContent === "Set start here")[0].click();
-  assert.deepEqual(span(), { start_seconds: 35, end_seconds: 37 }, "Set start here moves the span the same way");
+  await all().filter((n) => n.tagName === "BUTTON" && n.attributes["aria-label"] === "Use player time for evidence 1 span 1 start")[0].click();
+  assert.deepEqual(span(), { start_seconds: 35, end_seconds: 37 }, "a start taken from the player moves the span the same way");
 });
 
 const STEP_IDS = { "seek-back": -5, "step-back-fine": -0.1, "step-back-frame": -0.04, "step-forward-frame": 0.04, "step-forward-fine": 0.1, "seek-forward": 5 };
@@ -1295,17 +1295,17 @@ test("a short seek while the video plays is not taken for arrived on the old rea
   let asked = null;
   player.seekTo = (time) => { asked = time; };
   player.getPlayerState = () => 1; // playing
-  const capture = (text) => all().find((n) => n.tagName === "BUTTON" && n.textContent === text);
+  const capture = (edge) => all().find((n) => n.tagName === "BUTTON" && n.attributes["aria-label"] === `Use player time for evidence 1 span 1 ${edge}`);
 
   player.time = 17.315;
   w.api.seek(17.5);
   assert.equal(asked, 17.5);
   assert.equal(player.time, 17.315, "the player still reports the position from before the seek");
-  await capture("Set start here").click();
+  await capture("start").click();
   assert.equal(span().start_seconds, 17.5, "the capture stores the position asked for, 0.185 s on");
   // The player lands and plays on: its own reading is used again.
   player.time = 17.56;
-  await capture("Set end here").click();
+  await capture("end").click();
   assert.equal(span().end_seconds, 17.56);
 });
 
@@ -1316,22 +1316,22 @@ test("a step or a capture right after a seek goes by the position asked for, unt
   let asked = null;
   player.seekTo = (time) => { asked = time; };
   const land = () => { player.time = asked; };
-  const capture = (text) => all().find((n) => n.tagName === "BUTTON" && n.textContent === text);
+  const capture = (edge) => all().find((n) => n.tagName === "BUTTON" && n.attributes["aria-label"] === `Use player time for evidence 1 span 1 ${edge}`);
 
   player.time = 17.315;
   await w.node("step-forward-fine").click();
   assert.equal(asked, 17.415);
   assert.equal(player.time, 17.315, "the player has not moved yet");
-  await capture("Set start here").click();
+  await capture("start").click();
   assert.equal(span().start_seconds, 17.415, "the capture stores the stepped time, not the old position");
 
   // Quick clicks add up, each from the position asked for by the one before.
   for (let i = 0; i < 3; i++) await w.node("step-forward-frame").click();
   assert.equal(asked, 17.535, "three frame steps before the player reports any of them");
-  await capture("Set end here").click();
+  await capture("end").click();
   assert.equal(span().end_seconds, 17.535);
-  await capture("Set end here").fire("pointerenter");
-  assert.equal(capture("Set end here").title, "Take the player's current position (00:17.535)", "the tooltip names the position a click would take");
+  await capture("end").fire("pointerenter");
+  assert.equal(capture("end").title, "Set the end to the player's position (00:17.535)", "the tooltip names the position a click would take");
 
   // The Clip panel's buttons read the same position.
   await w.node("capture-start").click();
@@ -1341,36 +1341,37 @@ test("a step or a capture right after a seek goes by the position asked for, unt
   land(); w.api.updatePlayer();
   assert.equal(w.node("current-time").textContent, "00:17.535");
   player.time = 18.2; // the viewer moved the player in YouTube's own controls
-  await capture("Set end here").click();
+  await capture("end").click();
   assert.equal(span().end_seconds, 18.2);
 
   // A click on the evidence track is a seek as well (listed in #33).
   await w.node("seek-back").click();
   assert.equal(asked, 13.2);
-  await capture("Set start here").click();
+  await capture("start").click();
   assert.equal(span().start_seconds, 13.2, "a capture in the same instant as the seek");
 
   // A seek the player never confirms is not believed for ever: after 2 s its reading is used.
   player.time = 16;
-  await capture("Set end here").click();
+  await capture("end").click();
   assert.equal(span().end_seconds, 18.2, "still the position asked for, 13.2 s: an end there is refused");
   w.advanceTime(2001);
-  await capture("Set end here").click();
+  await capture("end").click();
   assert.equal(span().end_seconds, 16);
 });
 
 test("the capture buttons have the same words in the Clip panel and in the evidence rows (issue #35)", async () => {
   const { w, all } = await evidenceEditor();
   const rowButtons = all().filter((n) => n.tagName === "BUTTON" && n.className === "capture-button");
-  assert.deepEqual(rowButtons.map((n) => n.textContent), ["Set start here", "Set end here"]);
-  for (const [id, text] of [["capture-start", "Set start here"], ["capture-end", "Set end here"]]) {
-    assert.match(html, new RegExp(`class="capture-button" id="${id}"[^>]*>${text}</button>`), `${id} in the Clip panel`);
-    assert.match(w.node(id).title, /^Take the player's current position/);
+  assert.deepEqual(rowButtons.map((n) => n.textContent), ["Use player time", "Use player time"]);
+  assert.deepEqual(rowButtons.map((n) => n.attributes["aria-label"]), ["Use player time for evidence 1 span 1 start", "Use player time for evidence 1 span 1 end"], "the spoken name says which time");
+  for (const [id, edge] of [["capture-start", "start"], ["capture-end", "end"]]) {
+    assert.match(html, new RegExp(`class="capture-button" id="${id}"[^>]*aria-label="Use player time for the ${edge} time"[^>]*>Use player time</button>`), `${id} in the Clip panel`);
+    assert.match(w.node(id).title, new RegExp(`^Set the ${edge} to the player's position`));
   }
-  assert.doesNotMatch(html, /Use current|= now/, "the old names are gone from the page");
+  assert.doesNotMatch(html, /Use current|= now|Set (start|end) here/, "the old names are gone from the page");
   w.instances.at(-1).time = 12.5;
   await rowButtons[0].fire("focus");
-  assert.equal(rowButtons[0].title, "Take the player's current position (00:12.500)", "the tooltip is brought up to date when the button is pointed at or focused");
+  assert.equal(rowButtons[0].title, "Set the start to the player's position (00:12.500)", "the tooltip is brought up to date when the button is pointed at or focused");
 });
 
 test("span time edits keep the editor's controls in place (issue #16; events are fired individually, not a real Tab or click)", async () => {
