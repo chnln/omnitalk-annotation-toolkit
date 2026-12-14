@@ -189,6 +189,44 @@ const currentLine = () => { const index = currentIndex(); return index === null 
 const sourceKey = (dataset, line) => `${dataset.id}:${line.number}`;
 const revalidate = () => { validation = J.validateDataset(current()?.lines ?? []); };
 
+/* ---------- ?ids=off: neutral labels in place of IDs and file names (display only) ---------- */
+
+const ID_RULES = new Set(["clip_id", "question_id", "question_id_form", "clip_consistent"]);
+
+/** Per line of a dataset: the number of its clip in file order and of its question within that clip. */
+function neutralNumbers(dataset) {
+  const clips = new Map();
+  const perClip = new Map();
+  return dataset.lines.map((line) => {
+    const clip = typeof line.data?.video_clip_id === "string" && line.data.video_clip_id ? line.data.video_clip_id : null;
+    if (clip === null) return null;
+    if (!clips.has(clip)) clips.set(clip, clips.size + 1);
+    perClip.set(clip, (perClip.get(clip) ?? 0) + 1);
+    return { clip: clips.get(clip), question: perClip.get(clip) };
+  });
+}
+let neutralCache = { key: null, numbers: [] };
+function neutralFor(dataset, line) {
+  const key = `${dataset.id}:${dataset.lines.map((item) => item.data?.video_clip_id ?? "").join("\u0000")}`;
+  if (neutralCache.key !== key) neutralCache = { key, numbers: neutralNumbers(dataset) };
+  return neutralCache.numbers[dataset.lines.indexOf(line)] ?? null;
+}
+/** What the page calls a question: its question_id, or with ?ids=off "Clip 3 · Q1". */
+function questionLabel(dataset, line) {
+  if (OPTIONS.ids) return typeof line.data?.question_id === "string" && line.data.question_id ? line.data.question_id : `Line ${line.number}`;
+  const numbers = neutralFor(dataset, line);
+  return numbers ? `Clip ${numbers.clip} · Q${numbers.question}` : `Line ${line.number}`;
+}
+/** What the page calls a line's clip: its video_clip_id, or with ?ids=off "Clip 3". */
+function clipLabel(dataset, line) {
+  if (OPTIONS.ids) return typeof line.data?.video_clip_id === "string" ? line.data.video_clip_id : "";
+  const numbers = neutralFor(dataset, line);
+  return numbers ? `Clip ${numbers.clip}` : "";
+}
+const chooseLabel = (sources) => (OPTIONS.ids ? `Choose ${sources.clip || "clip"}.mp4` : "Choose the clip file");
+const fileLabel = (dataset) => (OPTIONS.ids ? dataset.name : `QA file ${datasets.indexOf(dataset) + 1}`);
+const evidenceLabel = () => (OPTIONS.ids ? evidence.name : "the evidence file");
+
 /* ---------- Import, export, remove ---------- */
 
 function uniqueName(name) {
@@ -209,6 +247,8 @@ function fileReport(name, parsed) {
 }
 
 function showReport(lines, error = false) {
+  // The report names files and IDs, so with ?ids=off only its outcome is shown.
+  if (!OPTIONS.ids && lines.length) lines = [`Import finished${error ? " with problems" : ""}. The report names files and IDs, so it is not shown while ids=off is in the address.`];
   $("browse-import-report").hidden = !lines.length;
   $("browse-import-report").classList.toggle("error", error);
   $("browse-import-report-text").replaceChildren(...lines.map((line) => el("p", "", line)));
@@ -269,7 +309,7 @@ async function importDrive(file) {
   try { value = JSON.parse((await file.text()).replace(/^﻿/, "")); } catch { throw new Error("not valid JSON."); }
   const result = J.parseDriveMapping(value);
   const count = Object.keys(result.map).length;
-  if (!count) throw new Error("no clip with a Drive file ID found. Expected { \"Nan-001\": \"<file ID>\" } or a Drive listing with Nan-001.mp4 titles.");
+  if (!count) throw new Error("no clip with a Drive file ID found. Expected { \"Demo-001\": \"<file ID>\" } or a Drive listing with Demo-001.mp4 titles.");
   const next = { map: { ...drive.map, ...result.map }, name: file.name, imported_at: new Date().toISOString() };
   if (!writeKey(BROWSE_KEYS.drive, next, { soft: true })) throw new Error("could not be saved in browser storage.");
   drive = next;
@@ -363,7 +403,7 @@ async function removeCurrent() {
   const dataset = current();
   if (!dataset) return;
   const edited = dataset.lines.filter(J.isEdited).length;
-  if (!await confirmAction("Remove this QA file?", `Remove “${dataset.name}” (${plural(dataset.lines.length, "line")}) from browser storage?${edited ? ` Its ${plural(edited, "edited line")} will be lost unless you export first.` : ""} The Annotate view and files on your computer are not changed.`, "Remove file")) return;
+  if (!await confirmAction("Remove this QA file?", `Remove “${fileLabel(dataset)}” (${plural(dataset.lines.length, "line")}) from browser storage?${edited ? ` Its ${plural(edited, "edited line")} will be lost unless you export first.` : ""} The Annotate view and files on your computer are not changed.`, "Remove file")) return;
   const rest = datasets.filter((item) => item !== dataset);
   if (!writeKey(BROWSE_KEYS.datasets, datasetsPayload(rest)) && !storageBlocked) return;
   datasets = rest;
@@ -460,7 +500,7 @@ function renderPicker() {
   $("browse-dataset").hidden = !datasets.length;
   $("browse-remove-dataset").hidden = !current();
   $("browse-dataset").replaceChildren(...datasets.map((item) => {
-    const option = el("option", "", `${item.name} · ${plural(item.lines.length, "line")}`);
+    const option = el("option", "", `${fileLabel(item)} · ${plural(item.lines.length, "line")}`);
     option.value = item.id;
     return option;
   }));
@@ -473,13 +513,13 @@ function renderSources() {
   const clips = dataset ? [...new Set(dataset.lines.map((line) => line.data?.video_clip_id).filter((id) => typeof id === "string"))] : [];
   const matched = clips.filter((clip) => Object.hasOwn(drive.map, clip)).length;
   $("browse-drive-status").textContent = count ? `Drive: ${plural(count, "clip")}${dataset ? ` · ${matched} of ${plural(clips.length, "clip")} in this file` : ""}` : "No Drive mapping";
-  $("browse-drive-status").title = drive.name ? `From ${drive.name}` : "";
+  $("browse-drive-status").title = drive.name && OPTIONS.ids ? `From ${drive.name}` : "";
   $("browse-drive-clear").hidden = !count;
   $("browse-local-status").textContent = localClips.size ? `${plural(localClips.size, "local clip")} (until reload)` : "No local clips";
   const records = evidence.parsed?.records.length ?? 0;
   const inFile = dataset && evidence.parsed ? E.joinEvidence(evidence.parsed, dataset.lines).matched.length : 0;
   $("browse-evidence-status").textContent = evidence.parsed ? `Evidence: ${plural(records, "question")}${dataset ? ` · ${inFile} in this file` : ""}` : "No evidence file";
-  $("browse-evidence-status").title = evidence.name ? `From ${evidence.name}` : "";
+  $("browse-evidence-status").title = evidence.name && OPTIONS.ids ? `From ${evidence.name}` : "";
   $("browse-evidence-clear").hidden = !evidence.parsed;
 }
 
@@ -574,7 +614,7 @@ function renderList({ reselect = false } = {}) {
     item.type = "button";
     item.dataset.index = String(lineIndex);
     if (lineIndex === index) item.setAttribute("aria-current", "true");
-    const title = el("span", "browse-item-title", typeof data.question_id === "string" && data.question_id ? data.question_id : `Line ${line.number}`);
+    const title = el("span", "browse-item-title", questionLabel(dataset, line));
     const meta = el("span", "browse-item-meta", line.data === undefined ? `Line ${line.number} · not readable` : [`Line ${line.number}`, Array.isArray(data.scenario) ? data.scenario.join(" + ") : ""].filter(Boolean).join(" · "));
     const text = el("span", "browse-item-text", line.data === undefined ? line.raw.slice(0, 120) : String(data.question ?? "").slice(0, 160));
     const badges = el("span", "browse-item-badges");
@@ -582,7 +622,7 @@ function renderList({ reselect = false } = {}) {
     const record = evidenceFor(line);
     if (record) {
       const badge = el("span", "line-badge evidence", `Evidence · ${record.rows.length}`);
-      badge.title = `${plural(record.rows.length, "evidence row")} in ${evidence.name}`;
+      badge.title = `${plural(record.rows.length, "evidence row")} in ${evidenceLabel()}`;
       badges.append(badge);
     }
     item.append(title, meta, text, badges);
@@ -654,7 +694,9 @@ function errorsFor(field) {
 }
 
 function fillProblems(box, list) {
-  box.replaceChildren(...list.map((item) => el("p", `problem ${item.level}`, item.message)));
+  // A message about IDs quotes them, so with ?ids=off it is replaced by the rule's own text.
+  const text = (item) => (!OPTIONS.ids && ID_RULES.has(item.rule) ? `${J.RULES.find((rule) => rule.id === item.rule)?.text ?? "A problem with this line's IDs."} (rule ${item.rule})` : item.message);
+  box.replaceChildren(...list.map((item) => el("p", `problem ${item.level}`, text(item))));
   box.hidden = !list.length;
 }
 
@@ -695,7 +737,7 @@ function renderDetail() {
   formTarget = { id: dataset.id, index: currentIndex() };
   const header = el("div", "browse-detail-heading");
   const titles = el("div");
-  titles.append(el("span", "section-kicker", `LINE ${line.number} OF ${dataset.name.toUpperCase()}`), el("h2", "browse-detail-title", data && typeof data.question_id === "string" && data.question_id ? data.question_id : `Line ${line.number}`));
+  titles.append(el("span", "section-kicker", `LINE ${line.number} OF ${fileLabel(dataset).toUpperCase()}`), el("h2", "browse-detail-title", questionLabel(dataset, line)));
   const badges = el("div", "browse-item-badges");
   badges.id = "browse-detail-badges";
   const actions = el("div", "browse-detail-actions");
@@ -703,7 +745,9 @@ function renderDetail() {
   revert.id = "browse-revert";
   revert.title = "Go back to the text this line had when the file was imported";
   actions.append(revert);
-  if (data !== undefined) actions.append(button(rawEditing ? "Edit fields" : "Edit line text", () => { rawEditing = !rawEditing; renderDetail(); renderVideo(); }));
+  // The line text shows the IDs, so with ?ids=off it is only offered for a line that cannot be read any other way.
+  if (!OPTIONS.ids) rawEditing = false;
+  if (data !== undefined && OPTIONS.ids) actions.append(button(rawEditing ? "Edit fields" : "Edit line text", () => { rawEditing = !rawEditing; renderDetail(); renderVideo(); }));
   header.append(titles, badges, actions);
   const lineProblems = el("div", "line-problems");
   lineProblems.id = "browse-line-problems";
@@ -787,7 +831,8 @@ function fieldEditors(data) {
   scenario.append(scenarioLabel, chips, errorsFor("scenario"));
   return {
     qa: [textField("Question", "question", { multiline: true }), choicesEditor(data), errorsFor("correct_answer")],
-    info: [ids, textField("YouTube URL", "url", { mono: true, hint: "url" }), times, scenario, extraKeys(data)],
+    // With ?ids=off the two ID fields are left out: they would show the IDs, and a label must never be saved as one.
+    info: [...(OPTIONS.ids ? [ids] : []), textField("YouTube URL", "url", { mono: true, hint: "url" }), times, scenario, extraKeys(data)],
   };
 }
 
@@ -932,6 +977,7 @@ function renderVideo() {
   const line = currentLine();
   if (!box || !dataset || !line || document.body.dataset.view !== "browse") return;
   const sources = availableSources(line);
+  sources.label = clipLabel(dataset, line); // what the page calls the clip; sources.clip stays the real ID for matching files
   const source = chosenSource(dataset, line, sources);
   const data = line.data ?? {};
   const key = JSON.stringify([source, sources.driveId, sources.yt?.embed, sources.local?.url, line.data === undefined,
@@ -952,27 +998,27 @@ function renderVideo() {
     }, "source-option");
     tab.setAttribute("role", "radio");
     tab.setAttribute("aria-checked", String(id === source));
-    if (id === "drive" && !sources.driveId) { tab.disabled = true; tab.title = sources.clip ? `No Drive file ID for ${sources.clip}. Import a Drive mapping.` : "This line has no video_clip_id."; }
+    if (id === "drive" && !sources.driveId) { tab.disabled = true; tab.title = sources.clip ? `No Drive file ID for ${sources.label}. Import a Drive mapping.` : "This line has no video_clip_id."; }
     if (id === "youtube" && !sources.yt) { tab.disabled = true; tab.title = "This line has no valid YouTube url."; }
-    if (id === "local" && !sources.local) tab.title = `Choose ${sources.clip || "the clip"}.mp4 from this computer`;
+    if (id === "local" && !sources.local) tab.title = `${chooseLabel(sources)} from this computer`;
     tabs.append(tab);
   }
   const stage = el("div", "browse-stage");
   let clipBar = null;
   if (line.data === undefined) stage.append(el("p", "stage-message", "Fix this line's text to play its clip."));
-  else if (source === "drive" && sources.driveId) stage.append(frame(J.drivePreviewUrl(sources.driveId), `Google Drive player: ${sources.clip}.mp4`, "autoplay; fullscreen"));
+  else if (source === "drive" && sources.driveId) stage.append(frame(J.drivePreviewUrl(sources.driveId), `Google Drive player: ${sources.label}`, "autoplay; fullscreen"));
   else if (source === "youtube" && sources.yt) clipBar = youtubePlayer(stage, sources);
   else if (source === "local" && sources.local) {
     const video = el("video");
     video.controls = true;
     video.preload = "metadata";
     video.src = sources.local.url;
-    video.setAttribute("aria-label", `Local clip ${sources.local.name}`);
+    video.setAttribute("aria-label", OPTIONS.ids ? `Local clip ${sources.local.name}` : `Local clip, ${sources.label}`);
     stage.append(video);
     localSpanPlayer(video);
   } else {
     const message = el("div", "stage-message");
-    message.append(el("p", "", `No local file for ${sources.clip || "this clip"} yet.`), button(`Choose ${sources.clip || "clip"}.mp4`, () => pickLocal(sources.clip)));
+    message.append(el("p", "", `No local file for ${sources.label || "this clip"} yet.`), button(chooseLabel(sources), () => pickLocal(sources.clip)));
     stage.append(message);
   }
   const links = el("div", "browse-video-links");
@@ -982,7 +1028,7 @@ function renderVideo() {
     links.append(el("span", "mono browse-video-url", sources.yt.watch));
   }
   if (sources.driveId) links.append(link("Open in Drive ↗", J.driveViewUrl(sources.driveId)));
-  if (sources.local) links.append(el("span", "browse-note", `Local: ${sources.local.name}`));
+  if (sources.local) links.append(el("span", "browse-note", OPTIONS.ids ? `Local: ${sources.local.name}` : "Local file loaded"));
   const strip = renderEvidence(line, source, sources, dataset);
   box.replaceChildren(...[tabs, stage, clipBar, strip, links, el("p", "browse-note video-help", SOURCE_HELP[source])].filter(Boolean));
 }
@@ -1024,7 +1070,7 @@ function youtubePlayer(stage, sources) {
   const start = startMs / 1000;
   const end = endMs === null ? null : endMs / 1000;
   const origin = /^https?:$/.test(location.protocol) ? `&origin=${encodeURIComponent(location.origin)}` : "";
-  const iframe = frame(sources.yt.player + origin, `YouTube player: ${sources.clip}`, "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share");
+  const iframe = frame(sources.yt.player + origin, `YouTube player: ${sources.label}`, "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share");
   stage.append(iframe);
 
   const bar = el("div", "clip-bar");
@@ -1257,9 +1303,9 @@ function renderEvidence(line, source, sources, dataset) {
   // With rows beside it, the player column stays in view while the rows scroll (browse.css).
   $("browse-detail").querySelector(".browse-top")?.classList.toggle("has-evidence", !!record && !!panel && line.data !== undefined);
   if (!panel || !evidence.parsed || line.data === undefined) { panel?.replaceChildren(); return null; }
-  const qid = typeof line.data.question_id === "string" && line.data.question_id ? line.data.question_id : "this question";
   if (!record) {
-    panel.replaceChildren(el("span", "form-label", "Evidence"), el("p", "browse-note", `No evidence rows for ${qid} in ${evidence.name}.`));
+    const qid = typeof line.data.question_id === "string" && line.data.question_id ? questionLabel(dataset, line) : "this question";
+    panel.replaceChildren(el("span", "form-label", "Evidence"), el("p", "browse-note", `No evidence rows for ${qid} in ${evidenceLabel()}.`));
     return null;
   }
   const lengthMs = E.clipLengthMs(line.data);
@@ -1363,7 +1409,7 @@ function renderEvidence(line, source, sources, dataset) {
     return card;
   });
   const heading = el("span", "form-label", "Evidence");
-  heading.append(el("span", "optional", `${plural(record.rows.length, "row")} · clip time, 00:00.000 = start_time · ${evidence.name}`));
+  heading.append(el("span", "optional", `${plural(record.rows.length, "row")} · clip time, 00:00.000 = start_time${OPTIONS.ids ? ` · ${evidence.name}` : ""}`));
   const problems = el("div", "field-problems");
   fillProblems(problems, shownProblems(record).map((message) => ({ level: "warning", message: message[0].toUpperCase() + message.slice(1) })));
   const list = el("div", "ev-rows");
@@ -1436,7 +1482,7 @@ function renderEvidence(line, source, sources, dataset) {
     const switchTo = (id) => { prefs.sources[sourceKey(dataset, line)] = id; savePrefs(); renderVideo(); };
     if (sources.yt) note.append(button("Use YouTube for span playback", () => switchTo("youtube")));
     if (sources.local && source !== "local") note.append(button("Use the local file", () => switchTo("local")));
-    else if (!sources.local) note.append(button(`Choose ${sources.clip || "clip"}.mp4`, () => pickLocal(sources.clip), "text-button"));
+    else if (!sources.local) note.append(button(chooseLabel(sources), () => pickLocal(sources.clip), "text-button"));
     strip.append(note);
   }
   return strip;
@@ -1592,7 +1638,7 @@ $("browse-evidence-file").addEventListener("change", async () => {
   renderAll();
 });
 $("browse-evidence-clear").addEventListener("click", async () => {
-  if (!await confirmAction("Clear the evidence annotations?", `Remove ${evidence.name || "the evidence file"} from browser storage? Questions will no longer show evidence rows until you import it again. The file on your computer is not changed.`, "Clear evidence")) return;
+  if (!await confirmAction("Clear the evidence annotations?", `Remove ${(OPTIONS.ids && evidence.name) || "the evidence file"} from browser storage? Questions will no longer show evidence rows until you import it again. The file on your computer is not changed.`, "Clear evidence")) return;
   if (!writeKey(BROWSE_KEYS.evidence, { name: "", imported_at: null, text: "" }) && !storageBlocked) return;
   evidence = NO_EVIDENCE;
   evidenceStamp += 1;

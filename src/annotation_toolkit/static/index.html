@@ -193,11 +193,11 @@
               <button class="info-tip-button" type="button" aria-label="How the Drive mapping works" aria-describedby="browse-drive-info">i</button>
               <span class="info-tip-panel" id="browse-drive-info" role="tooltip">
                 <strong>How the Drive mapping works</strong>
-                <span>Google Drive plays a file by its file ID, not by its name. The mapping tells this page which Drive file belongs to each <code>video_clip_id</code>. For a line with <code>video_clip_id</code> <code>Nan-001</code>, the page looks up <code>Nan-001</code>, gets the file ID and opens that file in Drive's player.</span>
+                <span>Google Drive plays a file by its file ID, not by its name. The mapping tells this page which Drive file belongs to each <code>video_clip_id</code>. For a line with <code>video_clip_id</code> <code>Demo-001</code>, the page looks up <code>Demo-001</code>, gets the file ID and opens that file in Drive's player.</span>
                 <strong>The file you need</strong>
                 <span>One <code>.json</code> file in either form:</span>
-                <code class="info-tip-code">{ "Nan-001": "&lt;Drive file ID&gt;", "Nan-002": "…" }</code>
-                <code class="info-tip-code">[ { "title": "Nan-001.mp4", "id": "&lt;Drive file ID&gt;" }, … ]</code>
+                <code class="info-tip-code">{ "Demo-001": "&lt;Drive file ID&gt;", "Demo-002": "…" }</code>
+                <code class="info-tip-code">[ { "title": "Demo-001.mp4", "id": "&lt;Drive file ID&gt;" }, … ]</code>
                 <span>The file ID is the part between <code>/d/</code> and <code>/view</code> in a clip's share link. In the list form, entries that are not <code>.mp4</code> files are skipped.</span>
                 <span>If you do not know how to get the Drive file IDs, use the YouTube player instead: it needs no mapping.</span>
                 <strong>To play the clips</strong>

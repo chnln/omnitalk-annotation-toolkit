@@ -1629,6 +1629,45 @@ test("?functions=off leaves function chips and function warnings out of Browse",
   }
 });
 
+test("?ids=off shows neutral labels in place of IDs and file names, and edits still reach the real line", async () => {
+  const h = workspace([], { browse: true, search: "?view=browse&ids=off" });
+  h.resolveAPI();
+  await h.node("view-browse").fire("click");
+  // The second line repeats the first question_id, so the file also has a problem whose message quotes an ID.
+  const lines = qaExample.split("\n");
+  const repeated = [lines[0], lines[1].replace("Demo-001_Q2", "Demo-001_Q1"), ...lines.slice(2)].join("\n");
+  await browseImport(h, fakeFile("example.jsonl", repeated), fakeFile("evidence.jsonl", evidenceExample));
+  const items = h.node("browse-list").querySelectorAll(".browse-item");
+  assert.deepEqual(items.map((item) => item.querySelector(".browse-item-title").textContent), ["Clip 1 · Q1", "Clip 1 · Q2", "Clip 2 · Q1", "Clip 3 · Q1"]);
+  assert.equal(h.node("browse-detail").querySelector(".browse-detail-title").textContent, "Clip 1 · Q1");
+  assert.match(h.node("browse-detail").textContent, /LINE 1 OF QA FILE 1/);
+  assert.equal(h.node("browse-dataset").children[0].textContent, "QA file 1 · 4 lines");
+  assert.equal(h.node("browse-detail").querySelector('[data-key="video_clip_id"]'), null, "the ID fields are not shown");
+  assert.equal(h.node("browse-detail").querySelector('[data-key="question_id"]'), null);
+  assert.ok(h.node("browse-detail").querySelector('[data-key="url"]'), "the other fields are");
+  const descendants = (node) => [node, ...node.children.flatMap(descendants)];
+  const shown = ["browse-detail", "browse-list", "browse-dataset", "browse-import-report-text", "browse-evidence-status", "browse-drive-status", "browse-local-status", "browse-summary"]
+    .flatMap((id) => descendants(h.node(id))).filter((node) => !node.dataset.key)
+    .flatMap((node) => [node._text, node.title, node.attributes.title, node.attributes["aria-label"]]).filter((text) => typeof text === "string").join("\n");
+  assert.doesNotMatch(shown, /Demo-0|example\.jsonl|evidence\.jsonl/, "no ID or file name anywhere on the page");
+  assert.ok(!descendants(h.node("browse-detail")).some((node) => node.tagName === "BUTTON" && node.textContent === "Edit line text"));
+  assert.match(h.node("browse-import-report-text").textContent, /^Import finished\. The report names files and IDs/);
+  assert.match(h.node("browse-detail").textContent, /question_id is non-empty and unique in the file\. \(rule question_id\)/);
+  assert.equal(h.node("browse-evidence").querySelectorAll(".ev-row").length, 3, "evidence still joins by the real question_id");
+  // An edit changes the real line and nothing else; the labels are never written.
+  const choice = h.node("browse-detail").querySelector('[data-key="choice:A"]');
+  choice.value = "The man in the green coat";
+  await choice.fire("change");
+  const [dataset] = h.browseAPI.state().datasets;
+  assert.equal(dataset.lines[0].data.question_id, "Demo-001_Q1");
+  assert.equal(dataset.lines[0].data.video_clip_id, "Demo-001");
+  assert.equal(jsonl.exportJsonl(dataset).split("\n").slice(1).join("\n"), repeated.split("\n").slice(1).join("\n"));
+  assert.doesNotMatch(jsonl.exportJsonl(dataset), /Clip 1/);
+  // The search box still works on the real IDs.
+  h.node("browse-search").value = "Demo-003"; await h.node("browse-search").fire("input");
+  assert.deepEqual(h.node("browse-list").querySelectorAll(".browse-item-title").map((node) => node.textContent), ["Clip 3 · Q1"]);
+});
+
 test("Browse reports evidence ids that do not match, names near misses, and shows rows only on the Drive source", async () => {
   const h = workspace([], { browse: true });
   await h.node("view-browse").fire("click");

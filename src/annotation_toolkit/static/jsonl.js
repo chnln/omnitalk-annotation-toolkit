@@ -424,7 +424,7 @@ const DRIVE_ID = /^[A-Za-z0-9_-]{10,200}$/;
 const clipName = (title) => title.replace(/\.mp4$/i, "");
 
 /**
- * Read a Drive mapping: either { "Nan-001": "<fileId>" } or a Drive listing [{ title: "Nan-001.mp4", id }].
+ * Read a Drive mapping: either { "Demo-001": "<fileId>" } or a Drive listing [{ title: "Demo-001.mp4", id }].
  * Listing entries that are not .mp4 files (folders, documents) are skipped.
  */
 export function parseDriveMapping(value) {

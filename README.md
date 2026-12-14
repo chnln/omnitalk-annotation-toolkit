@@ -96,7 +96,7 @@ Each question can play from three sources; the choice is remembered per question
 
 | Source | How | Limits |
 | --- | --- | --- |
-| **Drive** | Click **Drive mapping** and choose a JSON file mapping clip IDs to Drive file IDs: either `{ "Nan-001": "<file ID>", … }` or a Drive listing `[{ "title": "Nan-001.mp4", "id": "<file ID>" }, …]` (entries that are not `.mp4` files are skipped). Browse then embeds `https://drive.google.com/file/d/<file ID>/preview`. | Plays the cut clip, so 0:00 is `start_time`. Drive serves it only to a browser that is **signed in to a Google account with access to the file**, or when the file is shared with anyone who has the link. Blocking third-party cookies (Safari, Firefox strict mode, Chrome with third-party cookies off) can make the embed ask for sign-in even when you are signed in; use **Open in Drive** then. The page cannot start, seek or read the Drive player. |
+| **Drive** | Click **Drive mapping** and choose a JSON file mapping clip IDs to Drive file IDs: either `{ "Demo-001": "<file ID>", … }` or a Drive listing `[{ "title": "Demo-001.mp4", "id": "<file ID>" }, …]` (entries that are not `.mp4` files are skipped). Browse then embeds `https://drive.google.com/file/d/<file ID>/preview`. | Plays the cut clip, so 0:00 is `start_time`. Drive serves it only to a browser that is **signed in to a Google account with access to the file**, or when the file is shared with anyone who has the link. Blocking third-party cookies (Safari, Firefox strict mode, Chrome with third-party cookies off) can make the embed ask for sign-in even when you are signed in; use **Open in Drive** then. The page cannot start, seek or read the Drive player. |
 | **YouTube** | Embeds the original video from `url` with `start` and `end`. | YouTube's embed takes whole seconds, so the range is rounded outward, and after seeking the end is no longer enforced. The owner must allow embedding. |
 | **Local file** | Click **Local clips** (or drop video files) and choose files named `<video_clip_id>.mp4`; a single file can be assigned to the selected question. | Plays from this computer; files are not uploaded or stored and must be chosen again after a reload. |
 
@@ -122,6 +122,7 @@ Options added to the page address change what the page shows, in both views. The
 | Option | Effect |
 | --- | --- |
 | `?functions=off` | Function labels are left out: in **Annotate**, the function field, its category list and its help text, and the Function block of copied text; in **Browse**, the function chips and the warnings about function codes. Function text that is already stored stays in the project and in exports. |
+| `?ids=off` | In **Browse**, neutral labels stand in for IDs and file names: a question is `Clip 3 · Q1` (clips numbered in file order, questions within their clip), a QA file is `QA file 1`. The two ID fields and **Edit line text** are not shown, a problem about IDs shows its rule instead of quoting the ID, and the import report gives only its outcome. Evidence, Drive and local clips are still matched by the real IDs, and the search box still finds them. |
 
 Join several options with `&`, for example `?view=browse&functions=off`.
 
