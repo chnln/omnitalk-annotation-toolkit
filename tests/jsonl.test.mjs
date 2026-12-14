@@ -67,6 +67,18 @@ test("validator: times, duration, choices with 3 or 5 letters, answers, scenario
   assert.deepEqual(check((d) => { d.start_time = "00:00:10"; }), ["time_format"]);
   assert.deepEqual(check((d) => { d.end_time = "00:60:00.000"; }), ["time_format"]);
   assert.deepEqual(check((d) => { d.duration = 34.001; }), ["duration"]);
+  // Rounded to the decimals written: a warning. Further off than the rounding, or written to the millisecond: an error.
+  const rounded = (end, duration, written) => { const data = structuredClone(base); data.end_time = end; data.duration = duration; return j.validateRecord(data, written).map((item) => `${item.rule}:${item.level}`); };
+  assert.deepEqual(rounded("00:00:22.345", 12.35, "12.35"), ["duration_rounded:warning"]);
+  assert.deepEqual(rounded("00:00:22.345", 12.34, "12.34"), ["duration_rounded:warning"], "either neighbour of a half is accepted");
+  assert.deepEqual(rounded("00:00:22.345", 12.3, "12.3"), ["duration_rounded:warning"]);
+  assert.deepEqual(rounded("00:00:22.345", 12.36, "12.36"), ["duration:error"]);
+  assert.deepEqual(rounded("00:00:22.345", 12.346, "12.346"), ["duration:error"], "three decimals leave nothing to round");
+  assert.deepEqual(rounded("00:00:44.400", 34, "34.0"), ["duration:error"], "34.0 is written to one decimal, and 34.4 does not round to it");
+  assert.deepEqual(rounded("00:00:44.040", 34, "34.0"), ["duration_rounded:warning"]);
+  assert.deepEqual(rounded("00:00:22.345", 12.35, null), ["duration_rounded:warning"], "without the written text the number's own decimals are used");
+  const file = j.parseJsonl(example.split("\n")[0].replace('"end_time": "00:00:44.000"', '"end_time": "00:00:44.004"').replace('"duration": 34.0', '"duration": 34.00'));
+  assert.deepEqual(j.validateDataset(file.lines).problems[0].map((item) => item.rule), ["duration_rounded"], "a dataset reads the decimals from the line's text");
   assert.deepEqual(check((d) => { d.duration = "34.0"; }), ["required"]);
   assert.deepEqual(check((d) => { delete d.question; }), ["required"]);
   assert.deepEqual(check((d) => { delete d.choices.D; }), [], "3 choices are fine");
@@ -140,6 +152,14 @@ test("Drive mappings: object form, Drive listing form with folders, duplicates a
   assert.equal(j.crossedClipEnd(91.55, 91.6, 91.55), false);
   assert.equal(j.crossedClipEnd(70, 120, 91.55), false);
   assert.equal(j.crossedClipEnd(null, 92, 91.55), false);
+});
+
+test("times on the page drop the hours under one hour; files keep HH:MM:SS.mmm", () => {
+  assert.equal(j.formatShortClock(4300), "00:04.300");
+  assert.equal(j.formatShortClock(3599999), "59:59.999");
+  assert.equal(j.formatShortClock(3600000), "01:00:00.000");
+  assert.equal(j.formatShortClock(0), "00:00.000");
+  assert.equal(j.formatClock(4300), "00:00:04.300");
 });
 
 test("JSONL_FORMAT.md matches the spec the validator and Format tab use", () => {

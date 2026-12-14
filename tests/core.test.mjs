@@ -407,8 +407,9 @@ test("1.4 files keep ref IDs and evidence; action_event and object_scene become 
   assert.deepEqual(LEGACY_CUE_RENAMES, { action_event: "action", object_scene: "object" });
   assert.deepEqual(Object.keys(MODALITIES.audio.cues), ["speech_content", "prosody", "environmental_sounds", "voice_characteristics", "vocalization"]);
   assert.deepEqual(Object.keys(MODALITIES.visual.cues), ["scene", "action", "event", "gesture", "facial_expression", "gaze", "person_appearance", "object"]);
-  assert.deepEqual(Object.values(MODALITIES.visual.cues), ["Scene", "Action", "Event", "Body Gesture", "Facial Expression", "Gaze", "Human Status & Appearance", "Object"]);
-  assert.equal(MODALITIES.text.cues.scene_text, "Written language");
+  assert.deepEqual(Object.values(MODALITIES.visual.cues), ["Scene", "Action", "Event", "Body Gesture", "Facial Expression", "Gaze", "Human Appearance & State", "Object & Entity"]);
+  assert.deepEqual(Object.values(MODALITIES.audio.cues), ["Speech Content", "Prosody", "Environmental Sound", "Voice Characteristics & Voice Source", "Vocalization"]);
+  assert.equal(MODALITIES.text.cues.scene_text, "Written Language");
   const p = createProject(); p.schema_version = "1.4";
   const v = createVideo(parseYouTubeUrl(ID));
   const clip = createClip({ start_seconds: 60, end_seconds: 90, ref_id: "R8-03" }); delete clip.scenarios;
@@ -490,6 +491,18 @@ test("team text rows follow the Doc: temporal order, millisecond spans, numbered
   assert.equal(formatAnnotationRows(short, long, { clipTime: true }).split("\n")[1], "[00:00.000–00:00.901] (human-appearance):");
   const bare = createQuestion(); bare.annotations = [line("speech_content", [[10, 11]], "Hi.", "")];
   assert.equal(formatAnnotationRows(bare, { start_seconds: 0, end_seconds: 20 }), "Annotation:\n[00:10.000–00:11.000] (speech-content): Hi.", "no Function or Scenario line when there is nothing to say");
+  assert.equal(formatAnnotationRows(short, long, { functions: false }), [
+    "Annotation:",
+    "[01:00:00.100–01:00:01.001] (human-appearance):",
+    "[01:00:10.000–01:00:12.000] (written-content): A note on the fridge",
+    "Scenario Category: Food & Dining; Everyday Problems & Unexpected Situations",
+  ].join("\n"), "functions: false leaves the Function block out");
+  assert.doesNotMatch(formatAnnotation(short, long, { functions: false }), /Function/);
+  const { pageOptions } = await import("../src/annotation_toolkit/static/core.js");
+  assert.deepEqual(pageOptions(""), { functions: true, ids: true });
+  assert.deepEqual(pageOptions("?view=browse&functions=off"), { functions: false, ids: true });
+  assert.deepEqual(pageOptions("?ids=off&functions=on"), { functions: true, ids: false });
+  assert.deepEqual(pageOptions(undefined), { functions: true, ids: true });
   assert.match(formatAnnotation(q, clip), /^\(action\): Rebecca Bond answers a phone call\. \[time_span: 15:26 ~ 15:31\]$/m, "the time_span format is still available");
 });
 

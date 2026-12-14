@@ -118,14 +118,14 @@ The guideline allows several labels but asks to prioritize the dominant scenario
 | `status` | `"draft"` or `"ready"`. |
 | `created_at`, `updated_at` | Date-time strings with time zones. |
 
-The cues follow the guideline's *Modality Elements* list. The app shows the names in the second column, with the guideline's definitions as tooltips.
+The cues follow the guideline's *Modality Elements* list. The app shows the names in the third column, with the guideline's definitions as tooltips. The names are display text only: files store the cue strings in the second column, which have not changed.
 
 | Parent modality | Cue | Shown as | Guideline definition (short) |
 | --- | --- | --- | --- |
-| `audio` | `speech_content` | Speech content | What is said. |
+| `audio` | `speech_content` | Speech Content | What is said. |
 | `audio` | `prosody` | Prosody | Rate, loudness, etc. |
 | `audio` | `environmental_sounds` | Environmental Sound | Sound from objects or animals. |
-| `audio` | `voice_characteristics` | Voice Characteristics | Whose voice it is, usually to tell speakers apart. **New in 1.5.** |
+| `audio` | `voice_characteristics` | Voice Characteristics & Voice Source | Whose voice it is, usually to tell speakers apart. **New in 1.5.** |
 | `audio` | `vocalization` | Vocalization | Non-verbal: laughter, "hmm", "um", whisper, non-verbal exclaiming. |
 | `visual` | `scene` | Scene | The broader physical or situational setting. **New in 1.5.** |
 | `visual` | `action` | Action | Usually intentional, goal-directed behavior. **New in 1.5.** |
@@ -133,10 +133,10 @@ The cues follow the guideline's *Modality Elements* list. The app shows the name
 | `visual` | `gesture` | Body Gesture | Communicative; typically does not change the physical world. |
 | `visual` | `facial_expression` | Facial Expression | |
 | `visual` | `gaze` | Gaze | Direction, target and movement of attention, including closely related head movement. |
-| `visual` | `person_appearance` | Human Status & Appearance | |
-| `visual` | `object` | Object | **New in 1.5.** |
+| `visual` | `person_appearance` | Human Appearance & State | |
+| `visual` | `object` | Object & Entity | **New in 1.5.** |
 | `text` | `subtitles` | Subtitles | Toolkit cue; the guideline's list has no subtitles. |
-| `text` | `scene_text` | Written language | E.g. a phone message or written notes, not transcription. |
+| `text` | `scene_text` | Written Language | E.g. a phone message or written notes, not transcription. |
 
 Use the exact enum strings, including the plural in `environmental_sounds`. For example, `gaze` requires `visual` in `required_modalities`. 1.5 replaced `action_event` with `action` and `event`, and `object_scene` with `object` and `scene`; a 1.5 file using the old IDs is rejected (see [migration](#import-behavior-and-legacy-versions)).
 

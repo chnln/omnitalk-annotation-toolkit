@@ -68,7 +68,7 @@ class Node {
   set textContent(text) { this._text = String(text); this.replaceChildren(); }
 }
 
-function workspace(savedStorage = [], { mode = "local", failSidebarStorage = false, beforeSetItem = null, browse = false } = {}) {
+function workspace(savedStorage = [], { mode = "local", failSidebarStorage = false, beforeSetItem = null, browse = false, search = "" } = {}) {
   const document = {
     activeElement: null,
     downloads: [],
@@ -119,7 +119,7 @@ function workspace(savedStorage = [], { mode = "local", failSidebarStorage = fal
     ...core, document, window, URL: BrowserURL, URLSearchParams, Blob, console, AbortSignal, J: jsonl, E: evidence, crypto: globalThis.crypto,
     CustomEvent: class { constructor(type, { detail } = {}) { this.type = type; this.detail = detail; } },
     Date: class extends Date { static now() { return now; } },
-    location: { origin: "http://127.0.0.1:8765" },
+    location: { origin: "http://127.0.0.1:8765", search },
     navigator: { clipboard: { writeText: async (text) => { clipboard.push(text); } } },
     localStorage: {
       getItem: (key) => { if (failSidebarStorage && key === sidebarStorageKey) throw new Error("Preference storage unavailable"); return storage.get(key) ?? null; },
@@ -1085,12 +1085,12 @@ test("cue chips explain the Doc's modality elements and function categories inse
   const button = (text) => all().find((n) => n.tagName === "BUTTON" && n.textContent === text);
   const q = () => w.api.state().project.videos[0].clips[0].questions[0];
   await button("Audio").click(); await button("Visual").click(); await button("Text").click();
-  assert.deepEqual(["Speech content", "Prosody", "Environmental Sound", "Voice Characteristics", "Vocalization", "Scene", "Action", "Event", "Body Gesture", "Facial Expression", "Gaze", "Human Status & Appearance", "Object", "Subtitles", "Written language"].filter((label) => !button(label)), []);
+  assert.deepEqual(["Speech Content", "Prosody", "Environmental Sound", "Voice Characteristics & Voice Source", "Vocalization", "Scene", "Action", "Event", "Body Gesture", "Facial Expression", "Gaze", "Human Appearance & State", "Object & Entity", "Subtitles", "Written Language"].filter((label) => !button(label)), []);
   assert.match(button("Action").title, /intentional or goal-directed/);
   assert.match(button("Event").title, /need not be intentional/);
   assert.match(button("Body Gesture").title, /does not change the physical world/);
   assert.match(button("Gaze").title, /head movement/);
-  assert.match(button("Written language").title, /not transcription/);
+  assert.match(button("Written Language").title, /not transcription/);
   assert.ok(all().some((n) => /Scene: the whole setting; Object: one thing in it/.test(n.textContent)));
   await button("Event").click();
   await button("+ Add evidence").click();
@@ -1107,6 +1107,39 @@ test("cue chips explain the Doc's modality elements and function categories inse
   assert.equal(w.document.activeElement, labelled("Evidence 1 function"));
   assert.match(labelled("Evidence 1 function").placeholder, /Indicates an object referent/);
   assert.ok(all().some((n) => /more abstract, generalizable level than the evidence description/.test(n.textContent)));
+});
+
+test("?functions=off leaves function labels out of Annotate and of copied text, and keeps stored function text", async () => {
+  const w = workspace([], { search: "?functions=off" });
+  w.api.addVideo("M7lc1UVf-VE");
+  w.fill("10", "40", "clip"); w.api.saveClip();
+  await w.node("qa-add").click();
+  const descendants = (node) => node.children.flatMap((child) => [child, ...descendants(child)]);
+  const all = () => descendants(w.node("qa-editor"));
+  const labelled = (label) => all().find((n) => n.attributes["aria-label"] === label);
+  const button = (text) => all().find((n) => n.tagName === "BUTTON" && n.textContent === text);
+  const q = () => w.api.state().project.videos[0].clips[0].questions[0];
+  await button("Visual").click();
+  await button("Event").click();
+  await button("+ Add evidence").click();
+  assert.equal(q().annotations[0].cue, "event");
+  assert.equal(labelled("Evidence 1 function"), undefined, "no function field");
+  assert.equal(labelled("Evidence 1 function category"), undefined, "no category list");
+  assert.ok(!all().some((n) => /function/i.test(n._text ?? "")), "no help text about functions");
+  // Function text that is already stored stays in the project and in exports; it is only not shown or copied.
+  q().annotations[0].function = "Triggers a reaction";
+  q().annotations[0].content = "A glass falls";
+  await button("Copy as team text").click();
+  assert.doesNotMatch(w.clipboard.at(-1), /Function/);
+  assert.match(w.clipboard.at(-1), /\(event\): A glass falls/);
+  await button("Copy in time_span format").click();
+  assert.doesNotMatch(w.clipboard.at(-1), /Function/);
+  assert.equal(q().annotations[0].function, "Triggers a reaction");
+
+  // Without the parameter the same line shows its function field.
+  const shown = workspace([...w.storage]);
+  const shownAll = () => descendants(shown.node("qa-editor"));
+  assert.ok(shownAll().some((n) => n.attributes["aria-label"] === "Evidence 1 function"));
 });
 
 test("a playhead within half a millisecond of the clip end adds no empty span (issue #15)", async () => {
@@ -1386,6 +1419,64 @@ test("Browse restores its files, edits and view from its own keys after a reload
   assert.equal(reloaded.api.state().project.videos.length, 0);
 });
 
+test("Browse collapses the question list to a rail, steps through the listed questions with the arrows, and remembers the choice", async () => {
+  const h = workspace([], { browse: true });
+  await h.node("view-browse").fire("click");
+  await browseImport(h, fakeFile("example.jsonl", qaExample));
+  const detail = (harness = h) => harness.node("browse-detail");
+  const shownLine = () => h.browseAPI.state().datasets[0].lines.findIndex((line) => line.data.question_id === detail().querySelector(".browse-detail-title").textContent);
+  const position = (harness = h) => detail(harness).querySelector(".browse-step-position");
+  const arrows = (harness = h) => detail(harness).querySelectorAll(".browse-step-button");
+  assert.equal(h.node("browse-list-body").hidden, false, "the list is open at first");
+  assert.equal(h.node("browse-list-toggle").attributes["aria-expanded"], "true");
+  // The arrows are there with the list open.
+  assert.equal(arrows().length, 2);
+  assert.equal(position().textContent, "1 / 4");
+  assert.equal(arrows()[0].disabled, true);
+  await h.node("browse-list-toggle").fire("click");
+  assert.equal(h.node("browse-list-body").hidden, true);
+  assert.equal(h.node("browse-list-card").hidden, false, "the rail with the toggle stays");
+  assert.equal(h.node("browse-list-toggle").attributes["aria-expanded"], "false");
+  assert.ok(h.node("browse-grid").className.includes("list-collapsed"));
+  await arrows()[1].fire("click");
+  assert.equal(shownLine(), 1);
+  assert.equal(position().textContent, "2 / 4");
+  await arrows()[1].fire("click"); await arrows()[1].fire("click");
+  assert.equal(shownLine(), 3);
+  assert.equal(arrows()[1].disabled, true);
+  await arrows()[0].fire("click");
+  assert.equal(shownLine(), 2);
+  // A filter narrows what the arrows step through.
+  h.node("browse-search").value = "Demo-001"; await h.node("browse-search").fire("input");
+  assert.equal(position().textContent, "1 / 2");
+  assert.equal(position().title, "Question 1 of 2 listed (4 in the file)");
+  // The choice survives a reload; the data is untouched.
+  const reloaded = workspace([...h.storage], { browse: true });
+  assert.equal(reloaded.node("browse-list-body").hidden, true);
+  assert.equal(jsonl.exportJsonl(reloaded.browseAPI.state().datasets[0]), qaExample);
+  await reloaded.node("browse-list-toggle").fire("click");
+  assert.equal(reloaded.node("browse-list-body").hidden, false);
+  assert.ok(!reloaded.node("browse-grid").className.includes("list-collapsed"));
+});
+
+test("Browse choices are text areas that wrap, stay one line of text, and finish on Enter", async () => {
+  const h = workspace([], { browse: true });
+  await h.node("view-browse").fire("click");
+  await browseImport(h, fakeFile("example.jsonl", qaExample));
+  const choice = h.node("browse-detail").querySelector('[data-key="choice:A"]');
+  assert.equal(choice.tagName, "TEXTAREA");
+  assert.equal(choice.rows, 1);
+  assert.ok(choice.className.includes("choice-text"));
+  let prevented = false; let blurred = false;
+  choice.blur = () => { blurred = true; };
+  await choice.fire("keydown", { key: "Enter", preventDefault() { prevented = true; } });
+  assert.ok(prevented && blurred, "Enter does not add a line break; it leaves the field");
+  choice.value = "The man in the grey coat,\n  who sits by the door";
+  await choice.fire("change");
+  assert.equal(h.browseAPI.state().datasets[0].lines[0].data.choices.A, "The man in the grey coat, who sits by the door");
+  assert.equal(choice.value, "The man in the grey coat, who sits by the door");
+});
+
 test("Browse edits stay on the shown line when a filter stops matching it, and filters do not reload the player", async () => {
   const h = workspace([], { browse: true });
   await h.node("view-browse").fire("click");
@@ -1414,7 +1505,7 @@ test("Browse edits stay on the shown line when a filter stops matching it, and f
   h.node("browse-search").value = "Demo-003";
   await h.node("browse-search").fire("input");
   assert.equal(h.browseAPI.state().datasets[0].lines[2].data.video_clip_id, "Demo-003");
-  assert.match(h.node("browse-detail").textContent, /LINE 4 OF/, "a search that excludes the selected line moves to the first match");
+  assert.match(h.node("browse-detail").textContent, /Line 4 of/, "a search that excludes the selected line moves to the first match");
 });
 
 test("Browse keeps warning about QA edits that could not be saved, even after a preference is saved", async () => {
@@ -1479,10 +1570,20 @@ test("Browse joins an evidence file to the open QA file, marks and filters quest
   // The first question: rows beside the player in time order, the timeline under it.
   const cards = h.node("browse-evidence").querySelectorAll(".ev-row");
   assert.deepEqual(cards.map((card) => card.dataset.row), ["2", "1", "3"], "rows are sorted by their first span");
-  assert.match(cards[0].textContent, /Gaze.*00:00:06\.000–00:00:09\.500.*F2\.1Speaker Resolution/);
+  assert.match(cards[0].textContent, /Gaze.*00:06\.000–00:09\.500.*F2\.1Speaker Resolution/);
+  assert.doesNotMatch(cards[0].textContent, /00:00:06/, "times under one hour are shown as MM:SS.mmm");
   assert.equal(cards[2].querySelectorAll(".ev-seg").length, 2, "one bar per span");
   assert.equal(h.node("browse-video").querySelectorAll(".evidence-strip").length, 1);
   assert.equal(h.node("browse-video").querySelector(".ev-overview").querySelectorAll(".ev-seg").length, 4);
+  // Before each lane, and on each card, the row's number in the file and the code of its modality.
+  const strip = h.node("browse-video").querySelector(".evidence-strip");
+  const keys = (root) => root.querySelectorAll(".ev-key").map((key) => key.children.map((part) => part.textContent).join(" "));
+  assert.deepEqual(keys(strip.querySelector(".ev-gutter")), ["2 GZ", "1 SC", "3 AC"]);
+  assert.deepEqual(cards.map((card) => keys(card)[0]), ["2 GZ", "1 SC", "3 AC"]);
+  assert.ok(strip.querySelector(".ev-gutter").querySelector(".ev-code").className.includes("visual"));
+  assert.deepEqual(strip.querySelectorAll(".ev-lane").map((lane) => lane.style.height), ["14px", "14px", "14px"]);
+  // The legend lists only this question's modalities, by group.
+  assert.deepEqual(strip.querySelectorAll(".ev-legend-group").map((group) => group.textContent), ["AudioSCSpeech Content", "VisualGZGazeACAction"]);
 
   // A span plays from start_time + span start (Demo-001 starts at 00:00:10.000).
   const player = h.instances.at(-1);
@@ -1490,7 +1591,7 @@ test("Browse joins an evidence file to the open QA file, marks and filters quest
   await cards[0].querySelector(".ev-seg").fire("click");
   assert.equal(player.time, 16);
   assert.equal(player.played, 1);
-  assert.match(h.node("browse-video").querySelector(".ev-current").textContent, /Row 2 · Gaze · 00:00:06\.000–00:00:09\.500/);
+  assert.match(h.node("browse-video").querySelector(".ev-current").textContent, /Row 2 · Gaze · 00:06\.000–00:09\.500/);
 
   // The evidence filter only appears with an evidence file.
   assert.equal(h.node("browse-evidence-filter").hidden, false);
@@ -1517,6 +1618,61 @@ test("Browse joins an evidence file to the open QA file, marks and filters quest
   assert.equal(h.node("browse-evidence-filter").hidden, true);
 });
 
+test("?functions=off leaves function chips and function warnings out of Browse", async () => {
+  const withBadName = evidenceExample.replace("F2.1 Speaker Resolution", "F2.1 Who speaks");
+  for (const [search, chips, warned] of [["", true, true], ["?view=browse&functions=off", false, false]]) {
+    const h = workspace([], { browse: true, search });
+    await h.node("view-browse").fire("click");
+    await browseImport(h, fakeFile("example.jsonl", qaExample), fakeFile("evidence.jsonl", withBadName));
+    const panel = h.node("browse-evidence");
+    assert.equal(panel.querySelectorAll(".ev-row").length, 3, "the rows are shown either way");
+    assert.equal(panel.querySelectorAll(".ev-fn").length > 0, chips, search);
+    assert.equal(/F2\.1 is “Speaker Resolution”/.test(panel.textContent), warned, search);
+    assert.equal(/problem.* in the rows of/.test(h.node("browse-import-report-text").textContent), warned, search);
+    const importButton = h.node("browse-evidence-import");
+    assert.equal(/function codes/.test(importButton.title ?? importButton.attributes.title), chips, search);
+  }
+});
+
+test("?ids=off shows neutral labels in place of IDs and file names, and edits still reach the real line", async () => {
+  const h = workspace([], { browse: true, search: "?view=browse&ids=off" });
+  h.resolveAPI();
+  await h.node("view-browse").fire("click");
+  // The second line repeats the first question_id, so the file also has a problem whose message quotes an ID.
+  const lines = qaExample.split("\n");
+  const repeated = [lines[0], lines[1].replace("Demo-001_Q2", "Demo-001_Q1"), ...lines.slice(2)].join("\n");
+  await browseImport(h, fakeFile("example.jsonl", repeated), fakeFile("evidence.jsonl", evidenceExample));
+  const items = h.node("browse-list").querySelectorAll(".browse-item");
+  assert.deepEqual(items.map((item) => item.querySelector(".browse-item-title").textContent), ["Clip 1 · Q1", "Clip 1 · Q2", "Clip 2 · Q1", "Clip 3 · Q1"]);
+  assert.equal(h.node("browse-detail").querySelector(".browse-detail-title").textContent, "Clip 1 · Q1");
+  assert.match(h.node("browse-detail").textContent, /Line 1 of QA file 1/);
+  assert.equal(h.node("browse-dataset").children[0].textContent, "QA file 1 · 4 lines");
+  assert.equal(h.node("browse-detail").querySelector('[data-key="video_clip_id"]'), null, "the ID fields are not shown");
+  assert.equal(h.node("browse-detail").querySelector('[data-key="question_id"]'), null);
+  assert.ok(h.node("browse-detail").querySelector('[data-key="url"]'), "the other fields are");
+  const descendants = (node) => [node, ...node.children.flatMap(descendants)];
+  const shown = ["browse-detail", "browse-list", "browse-dataset", "browse-import-report-text", "browse-evidence-status", "browse-drive-status", "browse-local-status", "browse-summary"]
+    .flatMap((id) => descendants(h.node(id))).filter((node) => !node.dataset.key)
+    .flatMap((node) => [node._text, node.title, node.attributes.title, node.attributes["aria-label"]]).filter((text) => typeof text === "string").join("\n");
+  assert.doesNotMatch(shown, /Demo-0|example\.jsonl|evidence\.jsonl/, "no ID or file name anywhere on the page");
+  assert.ok(!descendants(h.node("browse-detail")).some((node) => node.tagName === "BUTTON" && node.textContent === "Edit line text"));
+  assert.match(h.node("browse-import-report-text").textContent, /^Import finished\. The report names files and IDs/);
+  assert.match(h.node("browse-detail").textContent, /question_id is non-empty and unique in the file\. \(rule question_id\)/);
+  assert.equal(h.node("browse-evidence").querySelectorAll(".ev-row").length, 3, "evidence still joins by the real question_id");
+  // An edit changes the real line and nothing else; the labels are never written.
+  const choice = h.node("browse-detail").querySelector('[data-key="choice:A"]');
+  choice.value = "The man in the green coat";
+  await choice.fire("change");
+  const [dataset] = h.browseAPI.state().datasets;
+  assert.equal(dataset.lines[0].data.question_id, "Demo-001_Q1");
+  assert.equal(dataset.lines[0].data.video_clip_id, "Demo-001");
+  assert.equal(jsonl.exportJsonl(dataset).split("\n").slice(1).join("\n"), repeated.split("\n").slice(1).join("\n"));
+  assert.doesNotMatch(jsonl.exportJsonl(dataset), /Clip 1/);
+  // The search box still works on the real IDs.
+  h.node("browse-search").value = "Demo-003"; await h.node("browse-search").fire("input");
+  assert.deepEqual(h.node("browse-list").querySelectorAll(".browse-item-title").map((node) => node.textContent), ["Clip 3 · Q1"]);
+});
+
 test("Browse reports evidence ids that do not match, names near misses, and shows rows only on the Drive source", async () => {
   const h = workspace([], { browse: true });
   await h.node("view-browse").fire("click");
@@ -1537,6 +1693,8 @@ test("Browse reports evidence ids that do not match, names near misses, and show
   assert.match(report, /1 span reaches past the clip end: Demo-001_Q1 row 1/);
   const card = h.node("browse-evidence").querySelector(".ev-row");
   assert.ok(card.querySelector(".ev-mod").className.includes("other"), "an unknown modality is shown neutrally");
+  assert.equal(card.querySelector(".ev-code"), null, "and gets no code");
+  assert.deepEqual(h.node("browse-video").querySelectorAll(".ev-legend-group").map((group) => group.textContent), ["Unknown modality name"]);
   assert.ok(card.querySelector(".ev-seg").className.includes("outside"));
   assert.match(card.textContent, /Outside clip/);
   assert.match(h.node("browse-evidence").textContent, /Row 1: unknown modality “Telepathy”/);
@@ -1559,4 +1717,14 @@ test("Browse reports evidence ids that do not match, names near misses, and show
   assert.ok(h.node("browse-video").querySelector(".browse-stage").children[0].src.startsWith("https://www.youtube.com/embed/"));
   assert.equal(h.node("browse-video").querySelector(".ev-needs-player"), null);
   assert.ok(h.node("browse-video").querySelector(".ev-controls"));
+});
+
+test("the style sheets set no text below 11 px, and the page carries no slogans", () => {
+  for (const name of ["styles.css", "browse.css", "downloads.css"]) {
+    const css = readFileSync(new URL(`../src/annotation_toolkit/static/${name}`, import.meta.url), "utf8");
+    const sizes = [...css.matchAll(/font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px/g)].map((match) => Number(match[1]));
+    assert.ok(sizes.length > 0 && Math.min(...sizes) >= 11, `${name}: smallest font size is ${Math.min(...sizes)}px`);
+  }
+  assert.doesNotMatch(html, /class="eyebrow"|section-kicker|heading-dot|brand-period/);
+  assert.equal((html.match(/<h1\b/g) || []).length, 2, "each view keeps one heading");
 });
