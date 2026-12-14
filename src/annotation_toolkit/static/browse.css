@@ -41,12 +41,21 @@ body[data-view="browse"] [data-view-only="annotate"], body:not([data-view="brows
 .rule-chip.warning { border-color:#f0e0b8; background:#fffaf0; color:#93701f }
 
 .browse-grid { display:grid; grid-template-columns:minmax(260px, 340px) minmax(0, 1fr); gap:18px; align-items:start }
-.browse-grid.list-collapsed { grid-template-columns:minmax(0, 1fr) }
-.browse-list-card[hidden], .browse-list-bar[hidden] { display:none }
-.browse-list-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-bottom:12px }
-.browse-list-bar .button { padding:6px 12px; font-size:12px }
-.browse-position { font-size:12px; color:#56616d; margin-left:4px }
-.browse-list-meta #browse-list-hide { margin-left:10px }
+.browse-grid.list-collapsed { grid-template-columns:56px minmax(0, 1fr) }
+.browse-list-body { display:flex; flex-direction:column; min-height:0; flex:1 }
+.browse-list-body[hidden] { display:none }
+.browse-list-top { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px 0 }
+.browse-list-title { font-size:12px; font-weight:600; color:#56616d }
+/* Collapsed: a rail with only the toggle, shown the way the collapsed sidebar of Annotate shows its own. */
+.list-collapsed .browse-list-top { padding:6px 4px; justify-content:center }
+.list-collapsed .browse-list-title { display:none }
+.list-collapsed #browse-list-toggle { flex-direction:column; width:46px; height:auto; padding:8px 3px; gap:7px; color:var(--green) }
+.list-collapsed #browse-list-toggle .icon { transform:none }
+.list-collapsed #browse-list-toggle .sidebar-toggle-text { display:block }
+.browse-step { display:flex; align-items:center; gap:4px; margin-right:6px }
+.browse-step-position { font:500 12px var(--mono); color:#56616d; margin-right:4px; white-space:nowrap }
+.browse-step-button { width:30px; height:30px; padding:0; display:inline-flex; align-items:center; justify-content:center; border:1px solid #dfe5e6; border-radius:6px; background:white; color:#3f4b57; font-size:15px; line-height:1 }
+.browse-step-button:hover:not(:disabled) { color:var(--green); background:#edf5f0; border-color:#cfe1d9 }
 .browse-list-meta #browse-count { margin-right:auto }
 .browse-list-card, .browse-detail, .format-card { background:white; border:1px solid var(--line); border-radius:10px; min-width:0 }
 .browse-list-card { position:sticky; top:12px; display:flex; flex-direction:column; max-height:calc(100dvh - 112px) }
@@ -76,7 +85,7 @@ body[data-view="browse"] [data-view-only="annotate"], body:not([data-view="brows
 .browse-detail-heading { display:flex; flex-wrap:wrap; align-items:flex-start; gap:10px 14px; margin-bottom:12px }
 .browse-detail-heading > div:first-child { margin-right:auto; min-width:0 }
 .browse-detail-heading h2 { font-family:var(--mono); font-size:16px; overflow-wrap:anywhere }
-.browse-detail-actions { display:flex; gap:8px }
+.browse-detail-actions { display:flex; align-items:center; gap:8px }
 .browse-detail-actions .button { padding:7px 12px; font-size:12px }
 .line-problems, .field-problems { display:grid; gap:3px }
 .line-problems { margin-bottom:12px }
@@ -145,7 +154,7 @@ body[data-view="browse"] [data-view-only="annotate"], body:not([data-view="brows
 .format-table td:first-child code { white-space:nowrap }
 .format-example { white-space:pre-wrap; overflow-wrap:anywhere; font-size:11px; line-height:1.6; background:#f6f8f7; border:1px solid var(--line); border-radius:8px; padding:12px 14px; margin:0 }
 
-@media(max-width:1060px) { .browse-top { grid-template-columns:minmax(0, 1fr) } .browse-grid { grid-template-columns:minmax(0, 1fr) } .browse-list-card { position:static; max-height:420px } }
+@media(max-width:1060px) { .browse-top { grid-template-columns:minmax(0, 1fr) } .browse-grid, .browse-grid.list-collapsed { grid-template-columns:minmax(0, 1fr) } .browse-list-card { position:static; max-height:420px } .list-collapsed .browse-list-top { justify-content:flex-start; padding:6px 8px } .list-collapsed #browse-list-toggle { flex-direction:row; width:auto; padding:5px 9px } .list-collapsed #browse-list-toggle .icon { transform:rotate(90deg) } }
 @media(max-width:720px) {
   .view-switch { order:3; width:100%; margin-right:0 }
   .view-tab { flex:1 }

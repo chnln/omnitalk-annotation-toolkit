@@ -222,14 +222,10 @@
           <div class="browse-drop" id="browse-empty"><span class="empty-bookmark"><svg class="icon"><use href="#i-upload"/></svg></span><h3>Open a QA file</h3><p>Drop .jsonl files here or use Import JSONL. Each file stays a separate dataset. You can also drop a Drive mapping (.json), an evidence annotation file (.jsonl) or clip videos (.mp4).</p><span class="browse-drop-hint">The format is described in the Format tab.</span></div>
           <div id="browse-workspace" hidden>
             <div class="browse-summary" id="browse-summary"></div>
-            <div class="browse-list-bar" id="browse-list-bar" hidden>
-              <button class="button secondary" id="browse-list-show" type="button" aria-expanded="false" aria-controls="browse-list-card">Show question list</button>
-              <button class="button secondary" id="browse-prev" type="button">‹ Previous</button>
-              <button class="button secondary" id="browse-next" type="button">Next ›</button>
-              <span class="browse-position" id="browse-position" role="status"></span>
-            </div>
             <div class="browse-grid" id="browse-grid">
               <aside class="browse-list-card" id="browse-list-card" aria-label="Questions in this file">
+                <div class="browse-list-top"><span class="browse-list-title">Questions</span><button class="sidebar-toggle" id="browse-list-toggle" type="button" aria-expanded="true" aria-controls="browse-list-body" aria-label="Collapse the question list" title="Collapse the question list"><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg><span class="sidebar-toggle-text">List</span></button></div>
+                <div class="browse-list-body" id="browse-list-body">
                 <div class="browse-filters" role="search">
                   <label class="library-search"><svg class="icon"><use href="#i-search"/></svg><input id="browse-search" placeholder="Search clip ID, question ID or text" aria-label="Search clip ID, question ID or text" autocomplete="off"></label>
                   <select id="browse-scenario" aria-label="Filter by scenario"></select>
@@ -237,8 +233,9 @@
                   <select id="browse-evidence-filter" aria-label="Filter by evidence annotations" hidden></select>
                   <label class="browse-check"><input type="checkbox" id="browse-hide-answers"> Hide answers</label>
                 </div>
-                <div class="browse-list-meta"><span id="browse-count" role="status"></span><button class="text-button" id="browse-undo" type="button" disabled>Undo last edit</button><button class="text-button" id="browse-list-hide" type="button" aria-expanded="true" aria-controls="browse-list-card" title="Hide the question list; the question and its video use the full width">Hide list</button></div>
+                <div class="browse-list-meta"><span id="browse-count" role="status"></span><button class="text-button" id="browse-undo" type="button" disabled>Undo last edit</button></div>
                 <nav class="browse-list" id="browse-list" aria-label="Question list"></nav>
+                </div>
               </aside>
               <section class="browse-detail" id="browse-detail" aria-label="Selected question"></section>
             </div>

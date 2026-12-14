@@ -631,22 +631,50 @@ function renderList({ reselect = false } = {}) {
   return index !== before;
 }
 
-/* The question list can be hidden; a bar above the question then moves through the listed questions. */
+/* The question list is a sidebar that collapses to a narrow rail; two arrows in the question's heading move through
+   the listed questions whether the list is open or not. */
 const listedIndexes = () => [...$("browse-list").querySelectorAll(".browse-item")].map((item) => Number(item.dataset.index));
+let stepper = null; // the arrows and position text of the question on screen; rebuilt with the detail
 
 function renderListBar() {
   const collapsed = !!prefs.list_collapsed;
   $("browse-grid").classList.toggle("list-collapsed", collapsed);
-  $("browse-list-card").hidden = collapsed;
-  $("browse-list-bar").hidden = !collapsed;
-  $("browse-list-show").setAttribute("aria-expanded", String(!collapsed));
-  $("browse-list-hide").setAttribute("aria-expanded", String(!collapsed));
+  $("browse-list-body").hidden = collapsed;
+  const toggle = $("browse-list-toggle");
+  const label = collapsed ? "Show the question list" : "Collapse the question list";
+  toggle.setAttribute("aria-expanded", String(!collapsed));
+  toggle.setAttribute("aria-label", label);
+  toggle.title = label;
+  if (!stepper) return;
   const listed = listedIndexes();
   const position = listed.indexOf(currentIndex());
   const total = current()?.lines.length ?? 0;
-  $("browse-position").textContent = position < 0 ? "" : `Question ${position + 1} of ${listed.length}${listed.length === total ? "" : ` listed (${total} in the file)`}`;
-  $("browse-prev").disabled = position <= 0;
-  $("browse-next").disabled = position < 0 || position >= listed.length - 1;
+  stepper.position.textContent = position < 0 ? "" : `${position + 1} / ${listed.length}`;
+  stepper.position.title = position < 0 ? "" : `Question ${position + 1} of ${listed.length}${listed.length === total ? "" : ` listed (${total} in the file)`}`;
+  stepper.prev.disabled = position <= 0;
+  stepper.next.disabled = position < 0 || position >= listed.length - 1;
+}
+
+/** The arrows that go to the listed question before and after this one, with "3 / 12" beside them. */
+function buildStepper() {
+  const root = el("div", "browse-step");
+  root.setAttribute("role", "group");
+  root.setAttribute("aria-label", "Move through the listed questions");
+  const position = el("span", "browse-step-position");
+  position.id = "browse-position";
+  position.setAttribute("role", "status");
+  const arrow = (id, text, label, direction) => {
+    const node = button(text, () => step(direction));
+    node.id = id;
+    node.className = "browse-step-button";
+    node.setAttribute("aria-label", label);
+    node.title = label;
+    return node;
+  };
+  const prev = arrow("browse-prev", "↑", "Previous question in the list", -1);
+  const next = arrow("browse-next", "↓", "Next question in the list", 1);
+  root.append(position, prev, next);
+  return { root, position, prev, next };
 }
 
 function setListCollapsed(collapsed) {
@@ -654,7 +682,6 @@ function setListCollapsed(collapsed) {
   savePrefs();
   renderListBar();
   fitChoices(); // the columns changed width
-  (collapsed ? $("browse-list-show") : $("browse-list-hide")).focus?.();
 }
 
 /** Select the listed question before (-1) or after (+1) the shown one. */
@@ -729,7 +756,7 @@ function renderDetail() {
   const dataset = current();
   const line = currentLine();
   const detail = $("browse-detail");
-  if (!dataset || !line) { detail.replaceChildren(el("p", "browse-list-empty", dataset ? "Select a question in the list." : "")); return; }
+  if (!dataset || !line) { stepper = null; detail.replaceChildren(el("p", "browse-list-empty", dataset ? "Select a question in the list." : "")); return; }
   const data = line.data;
   formTarget = { id: dataset.id, index: currentIndex() };
   const header = el("div", "browse-detail-heading");
@@ -738,6 +765,9 @@ function renderDetail() {
   const badges = el("div", "browse-item-badges");
   badges.id = "browse-detail-badges";
   const actions = el("div", "browse-detail-actions");
+  stepper = buildStepper();
+  actions.append(stepper.root);
+  renderListBar();
   const revert = button("Revert line", revertLine);
   revert.id = "browse-revert";
   revert.title = "Go back to the text this line had when the file was imported";
@@ -1663,10 +1693,7 @@ $("browse-hide-answers").addEventListener("change", () => {
   savePrefs();
 });
 $("browse-undo").addEventListener("click", undo);
-$("browse-list-hide").addEventListener("click", () => setListCollapsed(true));
-$("browse-list-show").addEventListener("click", () => setListCollapsed(false));
-$("browse-prev").addEventListener("click", () => step(-1));
-$("browse-next").addEventListener("click", () => step(1));
+$("browse-list-toggle").addEventListener("click", () => setListCollapsed(!prefs.list_collapsed));
 window.addEventListener("resize", () => fitChoices());
 $("browse-list").addEventListener("keydown", (event) => {
   if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
