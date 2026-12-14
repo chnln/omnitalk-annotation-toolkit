@@ -11,6 +11,9 @@ const appSource = readFileSync(new URL("../src/annotation_toolkit/static/app.js"
 // The Browse view's module, run in the same page as app.js when a test asks for it.
 const browseSource = readFileSync(new URL("../src/annotation_toolkit/static/browse.js", import.meta.url), "utf8")
   .replace(/^import\s+[\s\S]*?from\s+["'][^"']+["'];\s*/gm, "").replace(/^export /gm, "");
+// The timeline module builds page elements, so it runs in the page as well; its exports become the object T.
+const timelineSource = readFileSync(new URL("../src/annotation_toolkit/static/timeline.js", import.meta.url), "utf8");
+const timelineModule = `globalThis.T = (() => {\n${timelineSource.replace(/^export /gm, "")}\nreturn { ${[...timelineSource.matchAll(/^export function (\w+)/gm)].map((match) => match[1]).join(", ")} };\n})();`;
 const html = readFileSync(new URL("../src/annotation_toolkit/static/index.html", import.meta.url), "utf8");
 const PROJECTS = "omnitalk.annotation.projects.v2";
 const storedProject = (h, index = 0) => JSON.parse(h.storage.get(PROJECTS)).projects[index];
@@ -141,6 +144,7 @@ function workspace(savedStorage = [], { mode = "local", failSidebarStorage = fal
       openAll: () => downloadOpens.push({ video_id: getVideo()?.video_id, clips: getClips() }),
     }),
   });
+  vm.runInContext(timelineModule, context, { filename: "timeline.js" });
   vm.runInContext(`${appSource}\nglobalThis.workspaceAPI = {
     addVideo, selectVideo, editClip, saveClip, exportProject,
     state: () => ({ project, activeId, editingId, drafts, player, playerReady, mediaDuration, playerGeneration, storageBlocked, memoryNeedsBackup }),
@@ -322,7 +326,9 @@ test("adding a clip clears the search filter and reveals the new saved row", () 
   assert.equal(h.node("clips-table-container").hidden, false);
   assert.equal(h.node("clips-body").children.length, 1);
   assert.match(h.node("clips-body").textContent, /New visible clip/);
-  assert.equal(h.node("clips-body").children[0].scrolledIntoView, true);
+  assert.equal(h.node("clips-body").children[0].scrolledIntoView, undefined, "the page is not scrolled to the table");
+  assert.equal(h.node("qa-clip-select").value, h.api.state().project.videos[0].clips[0].id, "the saved clip is the current clip");
+  assert.deepEqual(h.node("video-list").querySelectorAll(".sidebar-clip").map((item) => item.attributes["aria-current"]), ["true"], "and is listed under its video");
   assert.equal(h.node("clip-error").hidden, true);
 });
 
@@ -1400,6 +1406,277 @@ test("Annotate shortcuts do nothing while Browse is shown, and leaving Annotate 
   await h.node("view-annotate").fire("click");
   keydown(h, "o");
   assert.equal(h.node("clip-end").value, "00:12.000");
+});
+
+const PANELS = ["clip", "questions", "clips"];
+const shownPanels = (w) => PANELS.filter((name) => !w.node(`panel-${name}`).hidden);
+const selectedTabs = (w) => PANELS.filter((name) => w.node(`tab-${name}`).attributes["aria-selected"] === "true");
+const sidebarClip = (w, id) => w.node("video-list").querySelectorAll(".sidebar-clip").find((item) => item.dataset.clipId === id);
+
+test("the clip form, the current clip's questions and the list of all clips are panels, one shown at a time", async () => {
+  const w = workspace();
+  assert.deepEqual(shownPanels(w), ["clip"]);
+  assert.equal(w.node("current-clip").hidden, true, "no clip yet: nothing to name above the panels");
+  assert.equal(w.node("clip-scenarios-summary").textContent, "None selected");
+  w.api.addVideo("M7lc1UVf-VE");
+  await w.node("clip-scenarios").children[2].click();
+  assert.equal(w.node("clip-scenarios-summary").textContent, "Food & Dining", "the folded scenario line names the selection");
+  w.fill("10", "40", "first"); w.api.saveClip();
+  assert.deepEqual(shownPanels(w), ["clip"], "saving a clip keeps the clip form in view");
+  assert.equal(w.node("current-clip").hidden, false);
+  assert.equal(w.node("current-clip-title").textContent, "Clip 001");
+  assert.equal(w.node("current-clip-time").textContent, "00:10.000 – 00:40.000 · 30.000 s");
+  assert.equal(w.node("current-clip-detail").textContent, "Food & Dining · first");
+  assert.equal(w.node("tab-clips-count").textContent, "1");
+  assert.equal(w.node("tab-questions-count").textContent, "0");
+
+  await w.node("qa-add").click();
+  assert.deepEqual(shownPanels(w), ["questions"], "adding a question opens the questions");
+  assert.deepEqual(selectedTabs(w), ["questions"]);
+  assert.equal(w.node("tab-questions-count").textContent, "1");
+
+  await w.node("tab-clips").fire("click");
+  assert.deepEqual(shownPanels(w), ["clips"]);
+  const descendants = (node) => node.children.flatMap((child) => [child, ...descendants(child)]);
+  const inRow = (test) => descendants(w.node("clips-body").children[0]).find(test);
+  await inRow((n) => n.attributes["aria-label"] === "Edit clip 001").click();
+  assert.deepEqual(shownPanels(w), ["clip"], "editing a clip opens the clip form");
+  assert.equal(w.node("editor-title").textContent, "Edit clip 001");
+  assert.equal(w.node("current-clip-edit").hidden, true, "the form is already editing the current clip");
+  await w.node("tab-clips").fire("click");
+  await inRow((n) => /Design QA/.test(n._text ?? "")).click();
+  assert.deepEqual(shownPanels(w), ["questions"], "the row's question link opens the questions");
+  assert.equal(w.api.state().editingId, w.api.state().project.videos[0].clips[0].id, "an edit of the same clip goes on");
+
+  await w.node("tab-questions").fire("keydown", { key: "ArrowRight" });
+  assert.deepEqual(selectedTabs(w), ["clips"]);
+  assert.equal(w.document.activeElement, w.node("tab-clips"), "the arrow keys move between the tabs");
+  await w.node("tab-clips").fire("keydown", { key: "ArrowRight" });
+  assert.deepEqual(selectedTabs(w), ["clip"], "and wrap around");
+  assert.deepEqual(PANELS.map((name) => w.node(`tab-${name}`).tabIndex), [0, -1, -1]);
+});
+
+test("choosing another clip ends an edit, after asking when it has unsaved changes", async () => {
+  const w = workspace();
+  w.api.addVideo("M7lc1UVf-VE");
+  w.fill("1", "5", "A", "", "R1"); w.api.saveClip();
+  w.fill("10", "15", "B"); w.api.saveClip();
+  const [a, b] = w.api.state().project.videos[0].clips;
+  const state = () => w.api.state();
+  assert.equal(w.node("qa-clip-select").value, b.id, "the clip just saved is the current one");
+  assert.deepEqual(w.node("video-list").querySelectorAll(".sidebar-clip").map((item) => item.textContent), ["00100:01 – 00:05R1 · 0 questions", "00200:10 – 00:150 questions"]);
+  assert.equal(w.node("clip-next").disabled, true);
+  assert.equal(w.node("clip-previous").disabled, false);
+
+  await w.api.editClip(b);
+  w.node("clip-note").value = "B changed";
+  const refused = sidebarClip(w, a.id).fire("click");
+  await w.flush();
+  assert.equal(w.node("confirm-dialog").open, true, "unsaved changes are not dropped without asking");
+  await w.confirm(false); await refused;
+  assert.equal(state().editingId, b.id);
+  assert.equal(w.node("qa-clip-select").value, b.id, "the selector stays on the clip being edited");
+  assert.equal(w.node("clip-note").value, "B changed");
+  w.node("qa-clip-select").value = a.id; // the same refusal, this time through the selector, which has already changed
+  const refusedInSelector = w.node("qa-clip-select").fire("change");
+  await w.flush(); await w.confirm(false); await refusedInSelector;
+  assert.equal(w.node("qa-clip-select").value, b.id, "a refused choice in the selector is put back");
+  assert.equal(state().editingId, b.id);
+
+  const agreed = sidebarClip(w, a.id).fire("click");
+  await w.flush(); await w.confirm(true); await agreed;
+  assert.equal(state().editingId, null, "the edit has ended");
+  assert.equal(w.node("qa-clip-select").value, a.id);
+  assert.equal(sidebarClip(w, a.id).attributes["aria-current"], "true");
+  assert.equal(w.node("clip-note").value, "");
+  assert.equal(state().project.videos[0].clips[1].note, "B", "the saved clip is unchanged");
+
+  await w.api.editClip(a);
+  await w.node("clip-next").fire("click");
+  assert.equal(w.node("confirm-dialog").open, false, "an edit without changes ends without a question");
+  assert.equal(state().editingId, null);
+  assert.equal(w.node("qa-clip-select").value, b.id);
+
+  w.fill("20", "25", "new clip draft");
+  await w.node("clip-previous").fire("click");
+  assert.equal(w.node("qa-clip-select").value, a.id);
+  assert.equal(w.node("clip-note").value, "new clip draft", "a draft of a new clip is kept while the current clip changes");
+
+  w.fill("", "", "");
+  await w.api.editClip(b);
+  await w.node("qa-clip-select").fire("change"); // the selector still shows b
+  const restored = workspace([...w.storage]);
+  assert.equal(restored.api.state().editingId, b.id);
+  assert.equal(restored.node("qa-clip-select").value, b.id, "after a reload the clip being edited is the current clip");
+});
+
+test("I, O and the save shortcut act on the clip form only while it is the panel shown", async () => {
+  const h = workspace();
+  h.api.addVideo("M7lc1UVf-VE"); h.resolveAPI(); await h.flush(); h.instances.at(-1).ready();
+  h.fill("10", "40", "clip"); h.api.saveClip();
+  h.instances.at(-1).time = 12;
+  const save = () => h.document.listeners.keydown.forEach((handler) => handler({ key: "Enter", metaKey: true, target: { matches: () => false, closest: () => null }, preventDefault() {} }));
+  await h.node("tab-questions").fire("click");
+  keydown(h, "i"); keydown(h, "o");
+  assert.equal(h.node("clip-start").value, ""); assert.equal(h.node("clip-end").value, "");
+  h.fill("20", "30", "second");
+  save();
+  assert.equal(h.api.state().project.videos[0].clips.length, 1, "the save shortcut does not add a clip from a hidden form");
+  await h.node("tab-clip").fire("click");
+  save();
+  assert.equal(h.api.state().project.videos[0].clips.length, 2);
+  keydown(h, "i");
+  assert.equal(h.node("clip-start").value, "00:12.000");
+});
+
+test("the evidence timeline under the player follows the current question's rows", async () => {
+  const { w, all, labelled, type } = await evidenceEditor();
+  const card = w.node("evidence-timeline");
+  const keys = (root) => root.querySelectorAll(".ev-key").map((key) => key.children.map((part) => part.textContent).join(" "));
+  const bar = () => card.querySelector(".ev-seg");
+  assert.equal(card.hidden, false, "shown with the questions");
+  assert.deepEqual(keys(card), ["1 SC"]);
+  assert.deepEqual(keys(w.node("qa-editor")), ["1 SC"], "the row carries the same number and code as its lane");
+  assert.equal(card.querySelector(".timeline-context").textContent, "Clip 001 · Q1 · 1 row");
+  assert.deepEqual([bar().style.left, bar().style.width], ["0%", "100%"], "the span covers the clip");
+
+  const start = labelled("Evidence 1 span 1 start");
+  const firstBar = bar();
+  await type("Evidence 1 span 1 start", "00:25");
+  assert.equal(labelled("Evidence 1 span 1 start"), start, "a span edit leaves the editor's fields in place");
+  assert.equal(bar(), firstBar, "and moves the bar in place, so a click that is under way still lands on it");
+  assert.deepEqual([bar().style.left, bar().style.width], ["50%", "50%"]);
+  assert.match(bar().title, /clip 00:15\.000–00:30\.000/);
+  assert.notEqual(bar().tabIndex, -1, "a bar can be reached with the keyboard");
+
+  w.instances.at(-1).time = 32.5;
+  labelled("Evidence 1 cue").value = "gaze"; await labelled("Evidence 1 cue").fire("change");
+  assert.deepEqual(keys(card), ["1 GZ"]);
+  assert.deepEqual(card.querySelectorAll(".ev-legend-group").map((group) => group.textContent), ["VisualGZGaze"]);
+  assert.ok(bar().className.includes("visual"));
+  const head = card.querySelector(".ev-playhead");
+  assert.equal(head.hidden, false); assert.equal(head.style.left, "75%", "the playhead is at the player position within the clip");
+  assert.ok(bar().className.includes("is-now"));
+  const row = () => w.node("qa-editor").querySelector(".qa-evidence");
+  assert.ok(row().className.includes("is-now"), "the row in the editor is marked with its bar");
+  await bar().fire("mouseenter");
+  assert.ok(row().className.includes("is-linked") && bar().className.includes("is-linked"), "pointing at a bar marks its row");
+  await bar().fire("mouseleave"); await row().fire("mouseenter");
+  assert.ok(bar().className.includes("is-linked"), "and pointing at a row marks its bar");
+  await row().fire("mouseleave");
+  assert.ok(!bar().className.includes("is-linked"));
+
+  const loaded = [];
+  w.instances.at(-1).loadVideoById = (range) => loaded.push(JSON.parse(JSON.stringify(range)));
+  await bar().fire("click");
+  assert.deepEqual(loaded, [{ videoId: "M7lc1UVf-VE", startSeconds: 25, endSeconds: 40 }], "a bar plays its span");
+
+  labelled("Evidence 1 cue").value = "subtitles"; await labelled("Evidence 1 cue").fire("change");
+  assert.deepEqual(keys(card), ["1"], "a cue without a code has its number only");
+  assert.deepEqual(card.querySelectorAll(".ev-legend-group").map((group) => group.textContent), ["Subtitles"]);
+
+  await w.node("tab-clip").fire("click");
+  assert.equal(card.hidden, true, "not shown beside the clip form");
+  assert.equal(card.children.length, 0);
+  await w.node("tab-questions").fire("click");
+  assert.equal(card.hidden, false);
+  await all().find((n) => n.attributes["aria-label"] === "Remove evidence 1").click();
+  assert.equal(card.hidden, true, "a question without rows has no timeline");
+});
+
+test("the timeline shows no player position while the player is not ready or holds another video", async () => {
+  const { w } = await evidenceEditor();
+  const card = w.node("evidence-timeline");
+  const head = () => card.querySelector(".ev-playhead");
+  const bar = () => card.querySelector(".ev-seg");
+  const track = () => card.querySelector(".ev-overview");
+  w.instances.at(-1).time = 20;
+  await w.node("tab-clip").fire("click"); await w.node("tab-questions").fire("click"); // draws the timeline again
+  assert.equal(head().hidden, false);
+  assert.ok(bar().className.includes("is-now"));
+  assert.ok(!track().className.includes("is-static"));
+
+  await w.node("retry-player").fire("click"); // the player is loaded again and is not ready yet
+  assert.equal(head().hidden, true, "no position from a player that is not ready");
+  assert.ok(!bar().className.includes("is-now"));
+  assert.ok(track().className.includes("is-static"), "and the track does not look clickable");
+  await w.flush(); w.instances.at(-1).ready();
+  assert.ok(!track().className.includes("is-static"));
+
+  // A second video whose player is ready and far into it, then back to the first before its player is.
+  const first = w.api.state().activeId;
+  w.api.addVideo("dQw4w9WgXcQ"); await w.flush(); w.instances.at(-1).ready(); w.instances.at(-1).time = 20;
+  w.api.selectVideo(first);
+  assert.equal(card.hidden, false, "the first video's question is shown again");
+  assert.equal(head().hidden, true, "the other video's position is not drawn on it");
+  assert.ok(!bar().className.includes("is-now"));
+});
+
+test("the clip form's heading follows the clip's number, and Edit on the clip in edit opens its form", async () => {
+  const w = workspace();
+  w.api.addVideo("M7lc1UVf-VE");
+  for (const [start, end, note] of [["1", "5", "A"], ["10", "15", "B"], ["20", "25", "C"]]) { w.fill(start, end, note); w.api.saveClip(); }
+  const c = w.api.state().project.videos[0].clips.find((clip) => clip.note === "C");
+  await w.api.editClip(c);
+  w.node("clip-note").value = "C changed";
+  assert.equal(w.node("editor-title").textContent, "Edit clip 003");
+  const descendants = (node) => node.children.flatMap((child) => [child, ...descendants(child)]);
+  const rowButton = (label) => descendants(w.node("clips-body")).find((n) => n.attributes["aria-label"] === label);
+  await w.node("tab-clips").fire("click");
+  const removed = rowButton("Delete clip 001").click();
+  await w.flush(); await w.confirm(true); await removed;
+  assert.equal(w.api.state().editingId, c.id, "the edit goes on");
+  assert.equal(w.node("clip-note").value, "C changed");
+  assert.equal(w.node("current-clip-title").textContent, "Clip 002");
+  assert.equal(w.node("editor-title").textContent, "Edit clip 002", "the heading names the clip by its number now");
+
+  assert.deepEqual(shownPanels(w), ["clips"]);
+  await rowButton("Edit clip 002").click();
+  assert.deepEqual(shownPanels(w), ["clip"], "Edit on the clip that is already being edited opens its form");
+  assert.equal(w.document.activeElement, w.node("clip-start"));
+  assert.equal(w.node("clip-note").value, "C changed", "without touching the unsaved changes");
+});
+
+test("Space on a fold or a button is left to it; elsewhere it plays or pauses", async () => {
+  const h = workspace();
+  h.api.addVideo("M7lc1UVf-VE"); h.resolveAPI(); await h.flush(); h.instances.at(-1).ready();
+  h.instances.at(-1).getPlayerState = () => 2;
+  const space = (inside) => {
+    let prevented = false;
+    h.document.listeners.keydown.forEach((handler) => handler({ key: " ", code: "Space", target: { matches: () => false, closest: (selector) => selector.split(",").includes(inside) ? {} : null }, preventDefault() { prevented = true; } }));
+    return prevented;
+  };
+  assert.equal(space("summary"), false, "a fold opens or closes");
+  assert.equal(space("button"), false);
+  assert.equal(h.instances.at(-1).played ?? 0, 0);
+  assert.equal(space("div"), true);
+  assert.equal(h.instances.at(-1).played, 1);
+});
+
+test("the question editor is one column: question and options, evidence rows, then the modality labels", async () => {
+  const { w, all, q } = await evidenceEditor();
+  const fold = () => w.node("qa-editor").querySelector(".qa-modalities");
+  assert.deepEqual(w.node("qa-editor").children.slice(0, 3).map((node) => node.className), ["qa-answer-panel", "qa-evidence-editor", "qa-modalities"]);
+  assert.equal(fold().open, false, "folded once the rows have filled the labels in");
+  assert.equal(fold().querySelector(".qa-modalities-summary").textContent, "Audio: Speech Content");
+  const chip = (label) => fold().querySelectorAll(".qa-chip").find((node) => node.textContent === label);
+  await fold().children[0].fire("click"); // the summary line
+  await chip("Visual").click();
+  assert.equal(fold().open, true, "the fold stays open while labels are changed by hand");
+  assert.deepEqual(JSON.parse(JSON.stringify(q().required_modalities)), ["audio", "visual"], "a label can be set without an evidence row");
+  assert.equal(fold().querySelector(".qa-modalities-summary").textContent, "Audio: Speech Content · Visual");
+  assert.ok(all().some((node) => node.attributes["aria-label"] === "Why are these needed? · Optional"));
+});
+
+test("a question without evidence rows shows its modality labels open", async () => {
+  const w = workspace();
+  w.api.addVideo("M7lc1UVf-VE");
+  w.fill("10", "40", "clip"); w.api.saveClip();
+  await w.node("qa-add").click();
+  const fold = w.node("qa-editor").querySelector(".qa-modalities");
+  assert.equal(fold.open, true);
+  assert.equal(fold.querySelector(".qa-modalities-summary").textContent, "None selected");
+  assert.equal(w.node("evidence-timeline").hidden, true);
 });
 
 test("Browse restores its files, edits and view from its own keys after a reload", async () => {

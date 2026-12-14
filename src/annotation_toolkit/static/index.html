@@ -71,6 +71,7 @@
         <label class="project-field" for="project-name"><svg class="icon"><use href="#i-folder"/></svg><input id="project-name" aria-label="Project name" maxlength="200" value="OmniTalk corpus"></label>
         <div class="sidebar-divider"></div>
         <div class="library-heading"><h2>Video library <span id="video-count" class="count-pill">0</span></h2><button class="icon-button" id="add-video-focus" aria-label="Add video"><svg class="icon"><use href="#i-plus"/></svg></button></div>
+        <div class="workspace-stats"><span><strong id="total-clips">0</strong> saved clips</span><span><strong id="total-duration">00:00</strong> total clip duration</span></div>
         <div class="library-filters" id="library-filters" role="search" aria-label="Filter video library" hidden>
           <label class="library-search"><svg class="icon"><use href="#i-search"/></svg><input id="library-search" placeholder="Filter by title, YouTube ID, or ref ID" aria-label="Filter videos by title, YouTube ID, or reference ID" autocomplete="off"></label>
           <select id="library-annotator" aria-label="Filter videos by annotator"></select>
@@ -94,30 +95,19 @@
       </aside>
 
       <main>
-        <div class="page-heading">
-          <h1>Clip annotation</h1>
-          <div class="workspace-stats"><span><strong id="total-clips">0</strong> saved clips</span><span><strong id="total-duration">00:00</strong> total clip duration</span></div>
-        </div>
+        <h1 class="sr-only">Clip annotation</h1>
         <div class="storage-warning" id="storage-warning" role="alert" hidden><span id="storage-warning-text"></span><button class="text-button" id="recover-storage" hidden>Download original draft</button></div>
-        <section class="source-loader" aria-label="Load a YouTube video">
-          <form id="source-form"><div class="url-field"><svg class="icon"><use href="#i-link"/></svg><input id="source-url" aria-label="YouTube video link" placeholder="Paste a YouTube video link…" autocomplete="off" spellcheck="false" required></div><button type="submit" class="button primary">Load video<svg class="icon"><use href="#i-arrow"/></svg></button></form>
-          <div class="source-helper"><span>Supports video links, short links, Shorts, and video IDs</span><button type="button" class="text-button" id="load-example">Try an example <span aria-hidden="true">↗</span></button></div>
-          <p class="field-error" id="source-error" role="alert" hidden></p>
-        </section>
-
-        <div class="annotation-grid">
-          <section class="video-card" aria-labelledby="video-section-heading">
-            <div class="video-card-heading"><div class="video-heading-label"><span class="youtube-mark"><svg class="icon"><use href="#i-play"/></svg></span><h2 id="video-section-heading">Video workspace</h2></div><a id="source-link" class="subtle-link" target="_blank" rel="noopener" hidden>Original video<svg class="icon"><use href="#i-external"/></svg></a></div>
+        <div class="workspace" id="workspace">
+        <div class="workspace-player" id="workspace-player">
+          <section class="video-card" id="video-card" aria-labelledby="video-section-heading">
+            <div class="video-card-heading"><h2 id="video-section-heading" class="sr-only">Video</h2><form id="source-form" class="source-loader" aria-label="Load a YouTube video"><div class="url-field"><svg class="icon"><use href="#i-link"/></svg><input id="source-url" aria-label="YouTube video link" placeholder="Paste a YouTube video link…" autocomplete="off" spellcheck="false" required></div><button type="submit" class="button primary">Load video<svg class="icon"><use href="#i-arrow"/></svg></button></form><a id="source-link" class="subtle-link" target="_blank" rel="noopener" hidden>Original video<svg class="icon"><use href="#i-external"/></svg></a></div>
+            <div class="source-helper"><span>Supports video links, short links, Shorts, and video IDs</span><button type="button" class="text-button" id="load-example">Try an example <span aria-hidden="true">↗</span></button></div>
+            <p class="field-error" id="source-error" role="alert" hidden></p>
             <div class="player-stage" id="player-stage">
               <div class="video-empty" id="video-empty"><span class="empty-play"><svg class="icon"><use href="#i-play"/></svg></span><h3>No video loaded</h3><p>Paste a YouTube link above to load a video</p></div>
               <div id="youtube-mount" hidden><div id="youtube-player"></div></div>
             </div>
-            <div class="video-meta"><input id="video-title" aria-label="Video title" placeholder="Give this video a title after loading" maxlength="500" disabled><span class="video-source-badge">YouTube</span></div>
-            <div class="video-copy-actions" id="video-copy-actions" hidden>
-              <button type="button" class="button secondary" id="copy-video-title">Copy title</button>
-              <button type="button" class="button secondary" id="copy-video-url">Copy URL</button>
-              <button type="button" class="button secondary video-id-button" id="copy-video-id" aria-label="Copy YouTube ID" title="Copy YouTube ID">Copy ID</button>
-            </div>
+            <div class="video-meta"><input id="video-title" aria-label="Video title" placeholder="Give this video a title after loading" maxlength="500" disabled><div class="video-copy-actions" id="video-copy-actions" hidden><button type="button" class="button secondary" id="copy-video-title">Copy title</button><button type="button" class="button secondary" id="copy-video-url">Copy URL</button><button type="button" class="button secondary video-id-button" id="copy-video-id" aria-label="Copy YouTube ID" title="Copy YouTube ID">Copy ID</button></div></div>
             <div class="player-notice" id="player-notice" role="status" hidden><span id="player-notice-text"></span><button class="text-button" id="retry-player" hidden>Retry</button></div>
             <div class="transport">
               <div class="transport-controls"><div class="playback-buttons"><button class="play-toggle icon-button" id="play-toggle" aria-label="Play" disabled><svg class="icon"><use href="#i-play"/></svg></button><button class="skip-button" id="seek-back" aria-label="Back 5 seconds" disabled>−5s</button><button class="skip-button" id="seek-forward" aria-label="Forward 5 seconds" disabled>+5s</button><span class="playback-time"><span id="current-time">00:00.000</span><span class="time-divider">/</span><span id="video-duration">--:--</span></span></div><label class="speed-control" for="playback-rate"><span class="sr-only">Playback speed</span><select id="playback-rate" disabled><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label></div>
@@ -125,48 +115,65 @@
               <div class="clip-timeline" id="clip-timeline" aria-label="Annotated ranges"></div>
               <div class="timeline-labels"><span>00:00</span><span id="timeline-middle">--:--</span><span id="timeline-end">--:--</span></div>
             </div>
-            <div class="video-card-footer"><span class="status-dot muted"></span><span id="player-footnote">Playback needs internet · Times can also be entered manually</span><button class="text-button keyboard-help" id="keyboard-help">Shortcuts <kbd>?</kbd></button></div>
+            <div class="video-card-footer" id="video-card-footer"><span class="status-dot muted"></span><span id="player-footnote">Playback needs internet · Times can also be entered manually</span><button class="text-button keyboard-help" id="keyboard-help">Shortcuts <kbd>?</kbd></button></div>
           </section>
+          <section class="timeline-card" id="evidence-timeline" aria-label="Evidence timeline of the current question" hidden></section>
+          <div id="downloads-mount"></div>
+        </div>
 
+        <div class="workspace-editor" id="workspace-editor">
+          <div class="workspace-bar">
+            <div class="current-clip" id="current-clip" hidden><button type="button" class="step-button" id="clip-previous" aria-label="Previous clip" title="Previous clip">‹</button><select id="qa-clip-select" aria-label="Current clip"></select><button type="button" class="step-button" id="clip-next" aria-label="Next clip" title="Next clip">›</button><button type="button" class="button secondary ref-copy" id="qa-copy-ref" title="Copy reference ID" hidden></button><button type="button" class="button secondary" id="qa-preview">Play clip</button></div>
+            <div class="workspace-tabs" role="tablist" aria-label="Editor"><button type="button" role="tab" class="workspace-tab" id="tab-clip" aria-selected="true" aria-controls="panel-clip">Clip</button><button type="button" role="tab" class="workspace-tab" id="tab-questions" aria-selected="false" aria-controls="panel-questions" tabindex="-1">Questions <span class="count-pill" id="tab-questions-count">0</span></button><button type="button" role="tab" class="workspace-tab" id="tab-clips" aria-selected="false" aria-controls="panel-clips" tabindex="-1">All clips <span class="count-pill" id="tab-clips-count">0</span></button></div>
+          </div>
+
+          <div class="workspace-panel" id="panel-clip" role="tabpanel" aria-labelledby="tab-clip">
+          <div class="current-clip-card" id="current-clip-card" hidden>
+            <div class="current-clip-head"><strong id="current-clip-title"></strong><button type="button" class="button secondary" id="current-clip-edit">Edit clip</button><span class="mono" id="current-clip-time"></span></div>
+            <p class="current-clip-detail" id="current-clip-detail" hidden></p>
+            <div class="current-clip-subtitles"><label for="qa-subtitles">Subtitle status</label><select id="qa-subtitles" title="Describes the clip; it does not mask or modify the video."><option value="unknown">Not reviewed</option><option value="none">No subtitles</option><option value="present">With subtitles</option><option value="masked">Subtitle masked</option></select></div>
+          </div>
           <section class="editor-card" aria-labelledby="editor-heading">
-            <div class="editor-header"><div><h2 id="editor-heading"><svg class="icon"><use href="#i-scissors"/></svg><span id="editor-title">New clip</span></h2><button class="text-button" id="cancel-edit" hidden>Cancel editing</button></div><p>Mark the start and end of a clip.</p></div>
+            <div class="editor-header"><div><h2 id="editor-heading"><svg class="icon"><use href="#i-scissors"/></svg><span id="editor-title">New clip</span></h2><button class="text-button" id="cancel-edit" hidden>Cancel editing</button></div><p id="editor-help">Mark the start and end of a clip.</p></div>
             <form id="clip-form">
               <fieldset id="clip-fields" disabled>
                 <div class="time-field"><div class="field-label"><label for="clip-start">Start time <kbd>I</kbd></label><button type="button" class="capture-button" id="capture-start" disabled>Use current</button></div><input id="clip-start" class="time-input" placeholder="00:00.000" autocomplete="off" spellcheck="false" required></div>
                 <div class="time-field"><div class="field-label"><label for="clip-end">End time <kbd>O</kbd></label><button type="button" class="capture-button" id="capture-end" disabled>Use current</button></div><input id="clip-end" class="time-input" placeholder="00:00.000" autocomplete="off" spellcheck="false" required></div>
                 <div class="selection-duration"><svg class="icon"><use href="#i-clock"/></svg><span>Clip duration</span><strong id="selection-duration">Select a range</strong><button type="button" class="icon-button" id="preview-draft" aria-label="Preview current range" disabled><svg class="icon"><use href="#i-play"/></svg></button></div>
                 <label for="clip-ref" class="form-label">Reference ID <span class="optional">Optional, e.g. R4-C06</span></label><input id="clip-ref" class="ref-input" maxlength="100" autocomplete="off" spellcheck="false" placeholder="Your own catalog ID for this clip">
-                <label for="clip-note" class="form-label">Note <span class="optional">Optional</span></label><textarea id="clip-note" rows="4" maxlength="20000" placeholder="Speakers, interaction, or why this conversation is worth keeping…"></textarea>
+                <label for="clip-note" class="form-label">Note <span class="optional">Optional</span></label><textarea id="clip-note" rows="2" maxlength="20000" placeholder="Speakers, interaction, or why this conversation is worth keeping…"></textarea>
                 <label for="clip-tags" class="form-label">Tags <span class="optional">Optional, comma-separated</span></label><input id="clip-tags" maxlength="1200" placeholder="e.g. group conversation, overlapping speech">
-                <span class="form-label" id="clip-scenarios-label">Scenario category <span class="optional">Optional, usually one</span></span><div class="scenario-chips" id="clip-scenarios" role="group" aria-labelledby="clip-scenarios-label" aria-describedby="clip-scenarios-help"></div>
-                <p class="scenario-help" id="clip-scenarios-help">Pick the dominant scenario. Add another only when a distinct scenario is clearly shown; avoid unnecessary labels. If none fits, leave this empty and describe the scenario in the note (“No suitable scenario label”).</p>
+                <details class="scenario-fold" id="clip-scenarios-fold"><summary><span class="form-label" id="clip-scenarios-label">Scenario category <span class="optional">Optional, usually one</span></span><span class="scenario-summary" id="clip-scenarios-summary">None selected</span></summary><div class="scenario-chips" id="clip-scenarios" role="group" aria-labelledby="clip-scenarios-label" aria-describedby="clip-scenarios-help"></div>
+                <p class="scenario-help" id="clip-scenarios-help">Pick the dominant scenario. Add another only when a distinct scenario is clearly shown; avoid unnecessary labels. If none fits, leave this empty and describe the scenario in the note (“No suitable scenario label”).</p></details>
                 <p class="field-error" id="clip-error" role="alert" hidden></p>
                 <button class="button primary save-clip" type="submit" id="save-clip"><svg class="icon"><use href="#i-plus"/></svg><span id="save-clip-label">Add clip</span><kbd>⌘ ↵</kbd></button>
                 <p class="editor-hint">Enter seconds or <span class="mono">mm:ss.sss</span></p>
               </fieldset>
             </form>
           </section>
-        </div>
+          </div>
 
+          <div class="workspace-panel" id="panel-questions" role="tabpanel" aria-labelledby="tab-questions" hidden>
         <section class="qa-card" id="qa-panel" aria-labelledby="qa-heading">
-          <div class="qa-heading"><div><h2 id="qa-heading">Questions</h2><p id="qa-context">Save a clip, then design its questions here.</p></div><div class="qa-heading-actions"><button type="button" class="button secondary" id="qa-add" disabled>+ Add question</button><button type="button" class="text-button" id="qa-toggle" aria-expanded="true" aria-controls="qa-body">Collapse ▴</button></div></div>
-          <div id="qa-body">
+          <div class="qa-heading"><div><h2 id="qa-heading">Questions</h2><p id="qa-context">Save a clip, then design its questions here.</p></div><div class="qa-heading-actions"><button type="button" class="button secondary" id="qa-add" disabled>+ Add question</button></div></div>
           <div id="qa-content" hidden>
-            <div class="qa-clip-bar"><label for="qa-clip-select">Selected clip</label><select id="qa-clip-select" aria-label="Select clip for questions"></select><button type="button" class="button secondary ref-copy" id="qa-copy-ref" title="Copy reference ID" hidden></button><button type="button" class="button secondary" id="qa-preview">Preview clip</button><label for="qa-subtitles">Subtitle status</label><select id="qa-subtitles"><option value="unknown">Not reviewed</option><option value="none">No subtitles</option><option value="present">With subtitles</option><option value="masked">Subtitle masked</option></select></div>
-            <p class="qa-help">Subtitle status describes the clip; it does not mask or modify the video.</p>
             <div class="qa-layout"><nav id="qa-list" aria-label="Questions for selected clip"></nav><div id="qa-editor"></div></div>
           </div>
           <p class="qa-footnote">Questions autosave as drafts and are included in JSON exports. Ready means author-complete, not peer-reviewed.</p>
-          </div>
         </section>
+          </div>
 
+          <div class="workspace-panel" id="panel-clips" role="tabpanel" aria-labelledby="tab-clips" hidden>
         <section class="clips-card" aria-labelledby="clips-heading">
           <div class="clips-heading"><div><h2 id="clips-heading">Clips <span class="count-pill" id="clip-count">0</span></h2><p id="clips-description">Load a video, then add clips to this list.</p></div><div class="clips-actions"><label class="clip-search"><svg class="icon"><use href="#i-search"/></svg><input id="clips-search" placeholder="Search notes, tags, scenarios or questions" aria-label="Search notes, tags, scenarios or questions"></label><button class="button secondary" id="download-all-clips" type="button" disabled><svg class="icon"><use href="#i-download"/></svg>Download all</button></div></div>
-          <div class="clips-empty" id="clips-empty"><span class="empty-bookmark"><svg class="icon"><use href="#i-bookmark"/></svg></span><h3>No clips yet</h3><p>Mark the start and end, add your observations, then click Add clip.</p><span class="empty-step"><kbd>I</kbd><span>Mark start</span><span class="step-dash"></span><kbd>O</kbd><span>Mark end</span></span></div>
+          <div class="clips-empty" id="clips-empty"><span class="empty-bookmark"><svg class="icon"><use href="#i-bookmark"/></svg></span><h3>No clips yet</h3><p>In the Clip panel, mark the start and end, add your observations, then click Add clip.</p><button class="button secondary" id="clips-empty-open" type="button">Open the Clip panel</button></div>
           <div class="table-scroll" id="clips-table-container" hidden><table><thead><tr><th scope="col">Clip</th><th scope="col">Time range</th><th scope="col">Note</th><th scope="col">Scenario · tags</th><th scope="col" class="actions-heading">Actions</th></tr></thead><tbody id="clips-body"></tbody></table></div>
           <div class="no-results" id="no-results" hidden>No matching clips. Try another search.</div>
           <div class="clips-footer"><svg class="icon"><use href="#i-check"/></svg><span>Clips and their questions are annotations. Saved in this browser; Export JSON creates a file.</span><span class="json-badge">.json</span></div>
         </section>
+          </div>
+        </div>
+        </div>
       </main>
     </div>
 
@@ -248,7 +255,7 @@
     <dialog id="browse-confirm" class="confirm-dialog"><h2 id="browse-confirm-title"></h2><p id="browse-confirm-message"></p><div class="dialog-actions"><button class="button secondary" id="browse-confirm-cancel">Cancel</button><button class="button primary" id="browse-confirm-accept">Confirm</button></div></dialog>
     <div class="toast" id="browse-toast" role="status" hidden><svg class="icon"><use href="#i-check"/></svg><span id="browse-toast-message"></span></div>
 
-    <dialog id="help-dialog" class="help-dialog"><div class="dialog-heading"><div><h2>How to use the Annotate view</h2></div><button class="icon-button" id="close-help" aria-label="Close help"><svg class="icon"><use href="#i-close"/></svg></button></div><ol class="help-steps"><li><strong>Optionally enter an annotator ID, then paste a video link.</strong><p>Each new clip records this annotator in the exported JSON; it does not create an account. Clip ranges, notes, and tags are your annotations.</p></li><li><strong>Play, mark, and record your observations.</strong><p>Click “Use current” or enter seconds or mm:ss.sss. Click Add clip to place it in the list below. Each video has its own clips and unfinished draft; switch videos in the library.</p></li><li><strong>Export JSON to share with your project lead.</strong><p>Exports save a JSON file through the local server. The dialog shows its location. Import one or more files to continue annotating; each file stays separate, and the selector at the top of the sidebar switches between them.</p></li></ol><div class="shortcut-grid"><span><kbd>Space</kbd>Play / pause</span><span><kbd>I</kbd>Mark start</span><span><kbd>O</kbd>Mark end</span><span><kbd>⌘ / Ctrl ↵</kbd>Add clip</span></div><p class="help-note">Shortcuts work outside text fields. If the YouTube player has focus, click elsewhere on this page first. The save shortcut also works inside clip fields.</p><div class="help-details"><p><strong>Local storage: </strong>Annotations and unfinished drafts are saved in this browser’s localStorage. Storage is separate for each browser, host, and port; clearing browser data removes it. Export regularly, and avoid editing the same project in multiple tabs.</p><p><strong>YouTube limitations: </strong>Videos need internet access and must allow embedding. The page has no comments or recommendation sidebar, but YouTube controls the player’s branding, ads, and end recommendations. You can still enter times manually if playback fails. Times are stored to milliseconds, without a guarantee of frame accuracy.</p><p><strong>Audio and subtitles: </strong>Use Download video for the full video, a clip row for one clip, or Download all for all clips of the selected video. Choose a save folder before starting. Video downloads include source audio. Audio-only extraction and subtitle import are not implemented yet.</p></div></dialog>
+    <dialog id="help-dialog" class="help-dialog"><div class="dialog-heading"><div><h2>How to use the Annotate view</h2></div><button class="icon-button" id="close-help" aria-label="Close help"><svg class="icon"><use href="#i-close"/></svg></button></div><ol class="help-steps"><li><strong>Optionally enter an annotator ID, then paste a video link.</strong><p>Each new clip records this annotator in the exported JSON; it does not create an account. Clip ranges, notes, and tags are your annotations.</p></li><li><strong>Play, mark, and record your observations.</strong><p>Click “Use current” or enter seconds or mm:ss.sss. Click Add clip to save it: it becomes the current clip, listed under its video in the library and in All clips. Each video has its own clips and unfinished draft; switch videos in the library.</p></li><li><strong>Export JSON to share with your project lead.</strong><p>Exports save a JSON file through the local server. The dialog shows its location. Import one or more files to continue annotating; each file stays separate, and the selector at the top of the sidebar switches between them.</p></li></ol><div class="shortcut-grid"><span><kbd>Space</kbd>Play / pause</span><span><kbd>I</kbd>Mark start</span><span><kbd>O</kbd>Mark end</span><span><kbd>⌘ / Ctrl ↵</kbd>Add clip</span></div><p class="help-note">Shortcuts work outside text fields. If the YouTube player has focus, click elsewhere on this page first. The save shortcut also works inside clip fields. I, O and the save shortcut act only while the Clip panel is shown.</p><div class="help-details"><p><strong>Local storage: </strong>Annotations and unfinished drafts are saved in this browser’s localStorage. Storage is separate for each browser, host, and port; clearing browser data removes it. Export regularly, and avoid editing the same project in multiple tabs.</p><p><strong>YouTube limitations: </strong>Videos need internet access and must allow embedding. The page has no comments or recommendation sidebar, but YouTube controls the player’s branding, ads, and end recommendations. You can still enter times manually if playback fails. Times are stored to milliseconds, without a guarantee of frame accuracy.</p><p><strong>Audio and subtitles: </strong>Use Download video for the full video, a clip row for one clip, or Download all for all clips of the selected video. Choose a save folder before starting. Video downloads include source audio. Audio-only extraction and subtitle import are not implemented yet.</p></div></dialog>
     <dialog id="confirm-dialog" class="confirm-dialog"><h2 id="confirm-title"></h2><p id="confirm-message"></p><div class="dialog-actions"><button class="button secondary" id="confirm-cancel">Cancel</button><button class="button primary" id="confirm-accept">Confirm</button></div></dialog>
     <dialog id="export-dialog" class="export-dialog">
       <div class="dialog-heading"><div><h2>Export annotations</h2></div><button class="icon-button" id="close-export" aria-label="Close export"><svg class="icon"><use href="#i-close"/></svg></button></div>

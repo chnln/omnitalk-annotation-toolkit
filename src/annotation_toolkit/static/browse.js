@@ -4,6 +4,7 @@
  */
 import * as J from "./jsonl.js";
 import * as E from "./evidence.js";
+import * as T from "./timeline.js";
 import { pageOptions } from "./core.js";
 
 const $ = (id) => document.getElementById(id);
@@ -1351,42 +1352,24 @@ function renderEvidence(line, source, sources, dataset) {
   const original = (span) => (startMs === null ? "" : `Original video ${J.formatShortClock(E.toOriginalMs(startMs, span.startMs))}–${J.formatShortClock(E.toOriginalMs(startMs, span.endMs))}`);
   const groupClass = (row) => row.modality.group ?? "other";
   // The row's number in the file and the two-letter code of its modality: the same pair before a lane and on its card.
-  const rowKey = (row) => {
-    const key = el("span", "ev-key");
-    const number = el("span", "ev-num mono", String(row.position));
-    number.title = `Row ${row.position} in the file`;
-    key.append(number);
-    if (row.modality.code) key.append(el("span", `ev-code mono ${groupClass(row)}`, row.modality.code));
-    key.setAttribute("aria-label", `Row ${row.position}, ${row.modality.name}`);
-    return key;
-  };
+  const rowKey = (row) => T.evidenceKey({ number: row.position, code: row.modality.code, group: groupClass(row), name: row.modality.name, numberTitle: `Row ${row.position} in the file` });
 
   const track = (className, label) => {
-    const node = el("div", `ev-track ${className}${playable ? "" : " is-static"}`);
-    node.setAttribute("aria-label", label);
-    node.addEventListener("click", (event) => {
-      if (!playable) return;
-      const box = node.getBoundingClientRect();
-      if (box.width > 0) seekClipTime(((event.clientX - box.left) / box.width) * scale / 1000);
-    });
-    const head = el("span", "ev-playhead");
-    head.hidden = true;
-    ui.heads.push(head);
-    return { node, head };
+    const made = T.timeTrack({ className, label, playable, onSeek: (fraction) => seekClipTime(fraction * scale / 1000) });
+    ui.heads.push(made.head);
+    return made;
   };
   const segment = (row, span, { focusable = true, onPlay = null } = {}) => {
     const outside = E.spanOutside(span, lengthMs);
-    const node = button("", (event) => {
-      event?.stopPropagation?.();
-      if (!playable) { needsPlayer(); return; }
-      if (playRow(row, span)) onPlay?.();
-    }, `ev-seg ${groupClass(row)}${outside ? " outside" : ""}`);
-    const place = E.placeSpan(span, scale);
-    node.style.left = `${place.left}%`;
-    node.style.width = `${place.width}%`;
-    node.title = [`Row ${row.position} · ${row.modality.name} · clip ${spanText(span)}${outside ? " · outside the clip" : ""}`, original(span), playable ? "Click to play this span" : ""].filter(Boolean).join("\n");
-    node.setAttribute("aria-label", `Play row ${row.position}, ${row.modality.name}, ${spanText(span)}`);
-    if (!focusable) node.tabIndex = -1;
+    const node = T.spanBar({
+      group: groupClass(row), outside, place: E.placeSpan(span, scale), focusable,
+      title: [`Row ${row.position} · ${row.modality.name} · clip ${spanText(span)}${outside ? " · outside the clip" : ""}`, original(span), playable ? "Click to play this span" : ""].filter(Boolean).join("\n"),
+      label: `Play row ${row.position}, ${row.modality.name}, ${spanText(span)}`,
+      onClick: () => {
+        if (!playable) { needsPlayer(); return; }
+        if (playRow(row, span)) onPlay?.();
+      },
+    });
     ui.segments.push({ node, span });
     return node;
   };
@@ -1448,41 +1431,14 @@ function renderEvidence(line, source, sources, dataset) {
   const stripHead = el("div", "evidence-strip-head");
   stripHead.append(el("span", "form-label", "Evidence timeline"));
   // Legend: only the modalities of this question, by group, each with the code its lanes carry.
-  const legend = el("div", "ev-legend");
-  for (const group of Object.keys(E.GROUP_LABELS)) {
-    const used = new Map();
-    for (const row of record.rows) if (row.modality.group === group && row.modality.code) used.set(row.modality.code, row.modality.name);
-    if (!used.size) continue;
-    const line = el("div", `ev-legend-group ${group}`);
-    line.append(el("span", "ev-legend-swatch"), el("span", "ev-legend-name", E.GROUP_LABELS[group]));
-    for (const [code, name] of used) {
-      const item = el("span", "ev-legend-item");
-      item.append(el("span", `ev-code mono ${group}`, code), el("span", "", name));
-      line.append(item);
-    }
-    legend.append(line);
-  }
-  if (record.rows.some((row) => !row.modality.known)) {
-    const line = el("div", "ev-legend-group other");
-    line.append(el("span", "ev-legend-swatch"), el("span", "ev-legend-name", "Unknown modality name"));
-    legend.append(line);
-  }
-  // One lane per row; before each lane its number and code. Many rows get slightly lower lanes.
-  const overview = track("ev-overview", "All evidence rows over the clip");
-  const laneHeight = record.rows.length <= 12 ? 14 : 12;
-  const gutter = el("div", "ev-gutter");
-  const lanes = el("div", `ev-lanes${record.rows.length > 12 ? " is-dense" : ""}`);
-  record.rows.forEach((row, index) => {
-    const lane = el("div", "ev-lane");
-    lane.style.height = `${laneHeight}px`;
-    lane.append(...row.spans.map((span) => segment(row, span, { focusable: false, onPlay: () => cards[index].scrollIntoView?.({ block: "nearest" }) })));
-    overview.node.append(lane);
-    const key = rowKey(row);
-    key.style.height = `${laneHeight}px`;
-    gutter.append(key);
+  const legend = T.evidenceLegend(record.rows.map((row) => row.modality), E.GROUP_LABELS);
+  // One lane per row; before each lane its number and code.
+  const lanes = T.evidenceLanes({
+    rows: record.rows,
+    overview: track("ev-overview", "All evidence rows over the clip"),
+    key: rowKey,
+    bars: (row, index) => row.spans.map((span) => segment(row, span, { focusable: false, onPlay: () => cards[index].scrollIntoView?.({ block: "nearest" }) })),
   });
-  overview.node.append(overview.head);
-  lanes.append(gutter, overview.node);
   const labels = el("div", "clip-track-labels mono");
   labels.append(el("span", "", "00:00.000"), el("span", "clip-track-caption", lengthMs === null ? "Clip time · the clip's length is unknown; the bar ends at the last span" : playable ? "Clip time · click a bar to play its span" : "Clip time"), el("span", "", J.formatShortClock(scale)));
   strip.append(stripHead, legend, lanes, labels);
