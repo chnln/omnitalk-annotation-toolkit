@@ -8,29 +8,40 @@ import { CUE_HELP } from "./core.js";
 import { parseClock, formatClock } from "./jsonl.js";
 
 /**
- * The modality names the export writes (the Doc's Annotation Labels), their audio/visual group, and the matching
- * Annotate cue whose definition the hover shows. Written language is a Visual signal here, as in the Doc, although
- * the Annotate view keeps it under Text.
+ * The fourteen modality names (the Doc's Annotation Labels), each with its two-letter code for the timeline, its
+ * audio/visual group, the matching Annotate cue whose definition the hover shows, and `aliases`: other spellings
+ * files use for the same entry. Written language is a Visual signal here, as in the Doc, although the Annotate view
+ * keeps it under Text.
  */
 export const EVIDENCE_MODALITIES = [
-  { name: "Speech Content", group: "audio", cue: "speech_content" },
-  { name: "Prosodic & Paralinguistic Cues", group: "audio", cue: "prosody" },
-  { name: "Environmental Sound", group: "audio", cue: "environmental_sounds" },
-  { name: "Voice Characteristics & Voice Source", group: "audio", cue: "voice_characteristics" },
-  { name: "(Non-Verbal) Vocalization", group: "audio", cue: "vocalization" },
-  { name: "Scene", group: "visual", cue: "scene" },
-  { name: "Action", group: "visual", cue: "action" },
-  { name: "Event", group: "visual", cue: "event" },
-  { name: "Body Gesture", group: "visual", cue: "gesture" },
-  { name: "Facial Expression", group: "visual", cue: "facial_expression" },
-  { name: "Gaze", group: "visual", cue: "gaze" },
-  { name: "Human Appearance & State", group: "visual", cue: "person_appearance" },
-  { name: "Object & Entity", group: "visual", cue: "object" },
-  { name: "Written language", group: "visual", cue: "scene_text" },
+  { name: "Speech Content", code: "SC", group: "audio", cue: "speech_content" },
+  { name: "Prosody", code: "PR", group: "audio", cue: "prosody", aliases: ["Prosodic & Paralinguistic Cues"] },
+  { name: "Environmental Sound", code: "ES", group: "audio", cue: "environmental_sounds" },
+  { name: "Voice Characteristics & Voice Source", code: "VC", group: "audio", cue: "voice_characteristics" },
+  { name: "Vocalization", code: "VO", group: "audio", cue: "vocalization", aliases: ["(Non-Verbal) Vocalization"] },
+  { name: "Scene", code: "SN", group: "visual", cue: "scene" },
+  { name: "Action", code: "AC", group: "visual", cue: "action" },
+  { name: "Event", code: "EV", group: "visual", cue: "event" },
+  { name: "Body Gesture", code: "BG", group: "visual", cue: "gesture", aliases: ["Gesture"] },
+  { name: "Facial Expression", code: "FE", group: "visual", cue: "facial_expression" },
+  { name: "Gaze", code: "GZ", group: "visual", cue: "gaze" },
+  { name: "Human Appearance & State", code: "HA", group: "visual", cue: "person_appearance" },
+  { name: "Object & Entity", code: "OE", group: "visual", cue: "object" },
+  { name: "Written Language", code: "WL", group: "visual", cue: "scene_text" },
+];
+/**
+ * Names that stand for two entries written as one. A row with such a name is known and belongs to the group, but it
+ * is not a fifteenth modality: Action and Event stay separate entries.
+ */
+export const COMBINED_MODALITIES = [
+  { name: "Action & Event", code: "AE", group: "visual", cues: ["action", "event"] },
 ];
 export const SPEECH_MODALITY = "Speech Content";
 export const GROUP_LABELS = { audio: "Audio", visual: "Visual" };
-const BY_NAME = new Map(EVIDENCE_MODALITIES.map((item) => [item.name.toLowerCase(), item]));
+const BY_NAME = new Map([
+  ...EVIDENCE_MODALITIES.flatMap((item) => [item.name, ...(item.aliases ?? [])].map((name) => [name.toLowerCase(), item])),
+  ...COMBINED_MODALITIES.map((item) => [item.name.toLowerCase(), item]),
+]);
 
 /** Function codes and names, as in the Summary list of the Doc's Function_Label tab. */
 export const FUNCTION_NAMES = {
@@ -52,12 +63,16 @@ export const FUNCTION_NAMES = {
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
-/** A modality name as written: its table entry, or a neutral entry when the name is not one of the fourteen. */
+/**
+ * A modality name as written: its table entry (found by name or alias, without regard to case), or a neutral entry
+ * when the name is not in the tables. `name` is the table's name, `written` the text in the file.
+ */
 export function modalityInfo(name) {
-  const written = typeof name === "string" ? name : name === undefined ? "" : JSON.stringify(name);
-  const item = BY_NAME.get(written.trim().toLowerCase());
-  if (!item) return { name: written.trim() || "(no modality)", group: null, cue: null, help: "", known: false };
-  return { name: item.name, group: item.group, cue: item.cue, help: CUE_HELP[item.cue] ?? "", known: true };
+  const written = (typeof name === "string" ? name : name === undefined ? "" : JSON.stringify(name)).trim();
+  const item = BY_NAME.get(written.toLowerCase());
+  if (!item) return { name: written || "(no modality)", written, code: null, group: null, cue: null, help: "", known: false };
+  const help = item.cues ? item.cues.map((cue) => CUE_HELP[cue]).filter(Boolean).join(" ") : CUE_HELP[item.cue] ?? "";
+  return { name: item.name, written, code: item.code, group: item.group, cue: item.cue ?? null, help, known: true };
 }
 
 /** One function label: its leading code (F5.1), the table name for that code, and the text as written. */

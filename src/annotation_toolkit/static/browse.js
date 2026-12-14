@@ -1259,7 +1259,8 @@ function renderEvidence(line, source, sources, dataset) {
     play.title = !first ? "This row has no readable span" : playable ? (row.spans.length > 1 ? "Play this row's first span; each bar plays its own" : "Play this row's span") : "Span playback needs the YouTube or local source";
     play.setAttribute("aria-label", `Play row ${row.position}`);
     const chip = el("span", `ev-mod ${groupClass(row)}`, row.modality.name);
-    chip.title = row.modality.known ? `${E.GROUP_LABELS[row.modality.group]}${row.modality.help ? ` · ${row.modality.help}` : ""}` : "Not one of the 14 modality names";
+    const writtenAs = row.modality.known && row.modality.written.toLowerCase() !== row.modality.name.toLowerCase() ? `\nWritten in the file: ${row.modality.written}` : "";
+    chip.title = row.modality.known ? `${E.GROUP_LABELS[row.modality.group]}${row.modality.help ? ` · ${row.modality.help}` : ""}${writtenAs}` : "Not one of the 14 modality names";
     const times = el("span", "mono ev-times", row.spans.length ? row.spans.map(spanText).join(", ") : "no readable span");
     times.title = row.spans.map(original).filter(Boolean).join("\n");
     head.append(play, el("span", "ev-row-number", `Row ${row.position}`), chip, times);

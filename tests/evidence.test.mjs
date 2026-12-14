@@ -120,9 +120,29 @@ test("the modality table maps every Doc name to an Annotate cue, and EVIDENCE_FO
   assert.equal(new Set(e.EVIDENCE_MODALITIES.map((item) => item.cue)).size, 14);
   assert.equal(Object.keys(e.FUNCTION_NAMES).length, 33);
   const doc = read("../EVIDENCE_FORMAT.md");
-  for (const item of e.EVIDENCE_MODALITIES) assert.ok(doc.includes(`| ${item.name} | ${e.GROUP_LABELS[item.group]} |`), item.name);
+  for (const item of e.EVIDENCE_MODALITIES) assert.ok(doc.includes(`| ${item.name} | ${item.code} | ${e.GROUP_LABELS[item.group]} | \`${item.cue}\` | ${(item.aliases ?? []).join(", ")}${item.aliases ? " " : ""}|`), item.name);
+  for (const item of e.COMBINED_MODALITIES) assert.ok(doc.includes(`| ${item.name} | ${item.code} | ${e.GROUP_LABELS[item.group]} | ${item.cues.map((cue) => e.EVIDENCE_MODALITIES.find((entry) => entry.cue === cue).name).join(", ")} |`), item.name);
+  const codes = [...e.EVIDENCE_MODALITIES, ...e.COMBINED_MODALITIES].map((item) => item.code);
+  assert.equal(new Set(codes).size, codes.length, "every code names one entry");
+  assert.ok(codes.every((code) => /^[A-Z]{2}$/.test(code)));
   for (const [code, name] of Object.entries(e.FUNCTION_NAMES)) assert.ok(doc.includes(`| ${code} | ${name} |`), code);
   assert.ok(doc.includes(example.split("\n")[0]), "the documented example is the sample file's first line");
+});
+
+test("other spellings of a modality are read as its entry; Action & Event is known without becoming a fifteenth entry", () => {
+  const info = (name) => { const { name: entry, written, code, group, known } = e.modalityInfo(name); return [entry, written, code, group, known]; };
+  assert.deepEqual(info("Prosody"), ["Prosody", "Prosody", "PR", "audio", true]);
+  assert.deepEqual(info("Prosodic & Paralinguistic Cues"), ["Prosody", "Prosodic & Paralinguistic Cues", "PR", "audio", true]);
+  assert.deepEqual(info("(Non-Verbal) Vocalization"), ["Vocalization", "(Non-Verbal) Vocalization", "VO", "audio", true]);
+  assert.deepEqual(info(" gesture "), ["Body Gesture", "gesture", "BG", "visual", true]);
+  assert.deepEqual(info("Written language"), ["Written Language", "Written language", "WL", "visual", true]);
+  assert.deepEqual(info("Action"), ["Action", "Action", "AC", "visual", true]);
+  assert.deepEqual(info("Event"), ["Event", "Event", "EV", "visual", true]);
+  assert.deepEqual(info("Action & Event"), ["Action & Event", "Action & Event", "AE", "visual", true]);
+  assert.match(e.modalityInfo("Action & Event").help, /activity or behavior.*occurrence or change/);
+  assert.deepEqual(info("Telepathy"), ["Telepathy", "Telepathy", null, null, false]);
+  const record = e.parseEvidenceJsonl(line({ question_id: "A_Q1", evidence_annotations: ["Prosody", "Vocalization", "Gesture", "Action & Event"].map((modality) => ({ modality, evidence_description: "d", evidence_spans: [{ start: "00:00:01.000", end: "00:00:02.000" }] })) })).records[0];
+  assert.deepEqual(record.problems, [], "none of these names is reported as unknown");
 });
 
 test("a seek back to a short span's start is not taken as arrived while the player still reports the old end", () => {

@@ -18,7 +18,7 @@ The tables below are defined in [`evidence.js`](src/annotation_toolkit/static/ev
 | `question_id` | string | The `question_id` of a line in the QA file, compared exactly: `Demo_001_Q1` does not match `Demo-001_Q1`. |
 | `question` | string | The question text, for reading the file on its own; may be empty. Browse shows the QA file's text instead. |
 | `evidence_annotations` | array | Evidence rows, in any order; Browse sorts them by their earliest span. May be empty. |
-| `evidence_annotations[].modality` | string | One of the 14 modality names below, matched without regard to case. Another name is shown in grey and reported. |
+| `evidence_annotations[].modality` | string | One of the 14 modality names below, another spelling listed there, or a combined name, matched without regard to case. Any other name is shown in grey and reported. |
 | `evidence_annotations[].evidence_description` | string | What is said or seen. Speech rows usually quote the words: `Speaker: "words"`. |
 | `evidence_annotations[].evidence_spans` | array | One or more `{ "start": "HH:MM:SS.mmm", "end": "HH:MM:SS.mmm" }` objects in **clip time**: `00:00:00.000` is the QA line's `start_time`, so the original-video time is `start_time` + span time. |
 | `evidence_annotations[].functions` | array of strings | Only on rows that are not Speech Content: each string starts with a function code such as `F5.1`, usually followed by its name, `"F5.1 Enact or Advance an Activity"`. Usually one, sometimes two. |
@@ -35,24 +35,32 @@ From [`examples/omnitalk-evidence-example.jsonl`](examples/omnitalk-evidence-exa
 
 ## Modalities
 
-The names of the Doc's Annotation Labels, the group Browse colours them by, and the Annotate cue whose definition appears on hover. Written language is a Visual signal here, as in the Doc; the Annotate view keeps it under Text.
+The names of the Doc's Annotation Labels, the two-letter code the Browse timeline shows for each, the group Browse colours them by, and the Annotate cue whose definition appears on hover. Names are matched without regard to case. Written language is a Visual signal here, as in the Doc; the Annotate view keeps it under Text.
 
-| Modality | Group | Annotate cue |
-| --- | --- | --- |
-| Speech Content | Audio | `speech_content` |
-| Prosodic & Paralinguistic Cues | Audio | `prosody` |
-| Environmental Sound | Audio | `environmental_sounds` |
-| Voice Characteristics & Voice Source | Audio | `voice_characteristics` |
-| (Non-Verbal) Vocalization | Audio | `vocalization` |
-| Scene | Visual | `scene` |
-| Action | Visual | `action` |
-| Event | Visual | `event` |
-| Body Gesture | Visual | `gesture` |
-| Facial Expression | Visual | `facial_expression` |
-| Gaze | Visual | `gaze` |
-| Human Appearance & State | Visual | `person_appearance` |
-| Object & Entity | Visual | `object` |
-| Written language | Visual | `scene_text` |
+| Modality | Code | Group | Annotate cue | Also read as |
+| --- | --- | --- | --- | --- |
+| Speech Content | SC | Audio | `speech_content` | |
+| Prosody | PR | Audio | `prosody` | Prosodic & Paralinguistic Cues |
+| Environmental Sound | ES | Audio | `environmental_sounds` | |
+| Voice Characteristics & Voice Source | VC | Audio | `voice_characteristics` | |
+| Vocalization | VO | Audio | `vocalization` | (Non-Verbal) Vocalization |
+| Scene | SN | Visual | `scene` | |
+| Action | AC | Visual | `action` | |
+| Event | EV | Visual | `event` | |
+| Body Gesture | BG | Visual | `gesture` | Gesture |
+| Facial Expression | FE | Visual | `facial_expression` | |
+| Gaze | GZ | Visual | `gaze` | |
+| Human Appearance & State | HA | Visual | `person_appearance` | |
+| Object & Entity | OE | Visual | `object` | |
+| Written Language | WL | Visual | `scene_text` | |
+
+A name in the last column is read as the entry on its row; Browse shows the entry's name and keeps the file's own text on hover. Files are never rewritten.
+
+Some files write Action and Event as one label. Such a row is read as known and shown as written, with its own code; Action and Event remain two separate entries.
+
+| Combined name | Code | Group | Stands for |
+| --- | --- | --- | --- |
+| Action & Event | AE | Visual | Action, Event |
 
 ## Function codes
 
