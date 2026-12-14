@@ -124,6 +124,8 @@
 
 /* Annotate workspace: the player column stays in view; the clip form, the current clip's questions and the list of all clips are panels beside it. */
 .workspace { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
+/* Headings that are kept for the outline but not shown are positioned inside their own block, so that they scroll and clip with it instead of making the page itself longer. */
+.app-layout main, .workspace .qa-heading, .workspace .video-card-heading, .workspace .clips-card table { position:relative; }
 .workspace-player, .workspace-editor { min-width:0; display:flex; flex-direction:column; gap:12px; }
 .workspace-player > *, .workspace-editor > * { flex:none; }
 /* The link field is the first row of the video card; its hint shows only while no video is loaded. */
