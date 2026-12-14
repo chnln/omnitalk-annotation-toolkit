@@ -6,9 +6,10 @@
  */
 import { SCENARIOS, parseYouTubeUrl } from "./core.js";
 
-export const FORMAT_VERSION = "1.0";
+export const FORMAT_VERSION = "1.1";
 export const CHANGELOG = [
   { version: "1.0", date: "2026-11-22", changes: ["First documented version: ten required fields, one question per line, the 12 scenario categories."] },
+  { version: "1.1", date: "2026-12-14", changes: ["Relaxed: a duration written with fewer than three decimals that equals end_time − start_time after rounding to those decimals is a warning (duration_rounded), no longer an error."] },
 ];
 
 /** The team's scenario category names, as written in the JSONL `scenario` field (core.js keeps their IDs). */
@@ -19,7 +20,7 @@ export const FIELDS = [
   { name: "url", type: "string", constraint: "YouTube watch URL of the original video: https://www.youtube.com/watch?v=VIDEO_ID.", example: "https://www.youtube.com/watch?v=M7lc1UVf-VE" },
   { name: "start_time", type: "string", constraint: "HH:MM:SS.mmm, time in the original video where the clip starts.", example: "00:01:58.000" },
   { name: "end_time", type: "string", constraint: "HH:MM:SS.mmm, later than start_time.", example: "00:02:32.000" },
-  { name: "duration", type: "number", constraint: "Seconds, equal to end_time − start_time to the millisecond, e.g. 34.0.", example: "34.0" },
+  { name: "duration", type: "number", constraint: "Seconds, equal to end_time − start_time to the millisecond, e.g. 34.0. A value rounded to fewer decimals is accepted with a warning.", example: "34.0" },
   { name: "question_id", type: "string", constraint: "Unique in the file; usually <video_clip_id>_Q<n>.", example: "Demo-001_Q1" },
   { name: "scenario", type: "array of strings", constraint: "1 or 2 distinct scenario category names (list below).", example: "[\"Food & Dining\"]" },
   { name: "question", type: "string", constraint: "Non-empty question text.", example: "What does the man point at?" },
@@ -37,7 +38,8 @@ export const RULES = [
   { id: "url_form", level: "warning", text: "url uses the watch form https://www.youtube.com/watch?v=VIDEO_ID, without extra parameters." },
   { id: "time_format", level: "error", text: "start_time and end_time use HH:MM:SS.mmm, with minutes and seconds below 60." },
   { id: "time_order", level: "error", text: "end_time is later than start_time." },
-  { id: "duration", level: "error", text: "duration is a number equal to end_time − start_time, to the millisecond." },
+  { id: "duration", level: "error", text: "duration is a number equal to end_time − start_time, to the millisecond or rounded to the decimals written." },
+  { id: "duration_rounded", level: "warning", text: "duration gives end_time − start_time exactly, not rounded to fewer decimals." },
   { id: "question_id", level: "error", text: "question_id is non-empty and unique in the file." },
   { id: "question_id_form", level: "warning", text: "question_id has the form <video_clip_id>_Q<n>." },
   { id: "scenario", level: "error", text: "scenario lists 1 or 2 distinct names from the scenario categories." },
@@ -69,6 +71,22 @@ export function parseClock(value) {
   return ((h * 60 + m) * 60 + s) * 1000 + ms;
 }
 
+/** Decimals of a number as written in the file ("12.35" has 2), or as JavaScript prints it when the text is not given. */
+function writtenDecimals(value, written) {
+  const text = typeof written === "string" && /^-?\d+(?:\.\d+)?$/.test(written.trim()) ? written.trim() : String(value);
+  const match = /^-?\d+(?:\.(\d+))?$/.exec(text);
+  return match ? (match[1] ?? "").length : null;
+}
+
+/**
+ * For reading on the page: "MM:SS.mmm" under one hour, "HH:MM:SS.mmm" from one hour on. Files always use the
+ * long form (formatClock).
+ */
+export function formatShortClock(milliseconds) {
+  const long = formatClock(milliseconds);
+  return long.startsWith("00:") ? long.slice(3) : long;
+}
+
 export function formatClock(milliseconds) {
   const ms = Math.max(0, Math.round(milliseconds));
   const pad = (n, width = 2) => String(n).padStart(width, "0");
@@ -93,8 +111,11 @@ function problem(id, field, message) {
   return { rule: id, level: RULE[id].level, field, message };
 }
 
-/** Problems of one parsed line on its own (no cross-line checks). */
-export function validateRecord(data) {
+/**
+ * Problems of one parsed line on its own (no cross-line checks). `writtenDuration` is the text of the duration
+ * value in the file ("34.0"); without it the decimals are taken from the number itself.
+ */
+export function validateRecord(data, writtenDuration = null) {
   if (!isObject(data)) return [problem("json", null, "The line is not a JSON object.")];
   const problems = [];
   const types = { video_clip_id: "string", url: "string", start_time: "string", end_time: "string", duration: "number", question_id: "string", scenario: "array", question: "string", choices: "object", correct_answer: "string" };
@@ -123,7 +144,13 @@ export function validateRecord(data) {
   if (start !== null && end !== null && end <= start) problems.push(problem("time_order", "end_time", "end_time must be later than start_time."));
   if (ok.duration && start !== null && end !== null && end > start) {
     const ms = durationMs(data.duration);
-    if (ms !== end - start) problems.push(problem("duration", "duration", `duration is ${data.duration}; end_time − start_time is ${(end - start) / 1000}.`));
+    if (ms !== end - start) {
+      // 12.35 for a clip of 12.345 s is the same length rounded to two decimals: half a unit of the last decimal written.
+      const decimals = writtenDecimals(data.duration, writtenDuration);
+      const rounded = ms !== null && decimals !== null && decimals < 3 && 2 * Math.abs(ms - (end - start)) <= 10 ** (3 - decimals);
+      if (rounded) problems.push(problem("duration_rounded", "duration", `duration is ${writtenDuration ?? data.duration}, rounded; end_time − start_time is ${(end - start) / 1000}.`));
+      else problems.push(problem("duration", "duration", `duration is ${data.duration}; end_time − start_time is ${(end - start) / 1000}.`));
+    }
   } else if (ok.duration && !Number.isFinite(data.duration)) problems.push(problem("duration", "duration", "duration must be a finite number."));
   if (ok.question_id) {
     if (!nonEmpty(data.question_id)) problems.push(problem("question_id", "question_id", "question_id is empty."));
@@ -154,8 +181,11 @@ export function validateRecord(data) {
 }
 
 /** Per-line problems including the cross-line rules, plus a file-level summary. */
+/** The duration value as the line writes it, or null when the line has none or was not read from text. */
+const writtenDurationOf = (line) => (typeof line.raw === "string" ? scanMembers(line.raw)?.members.find((member) => member.key === "duration")?.rawValue ?? null : null);
+
 export function validateDataset(lines) {
-  const problems = lines.map((line) => (line.data === undefined ? [problem("json", null, line.error || "The line is not valid JSON.")] : validateRecord(line.data)));
+  const problems = lines.map((line) => (line.data === undefined ? [problem("json", null, line.error || "The line is not valid JSON.")] : validateRecord(line.data, writtenDurationOf(line))));
   const byId = new Map();
   const byClip = new Map();
   lines.forEach((line, index) => {

@@ -1,6 +1,6 @@
 # OmniTalk evidence annotations (JSONL)
 
-The evidence file says, for each question, which pieces of audio and visual evidence answer it and when they happen in the clip. **Browse** opens it beside a [QA submission file](JSONL_FORMAT.md) and joins the two by `question_id`; it only reads the evidence file and never changes or exports it. Adding evidence does not change the QA format (still v1.0).
+The evidence file says, for each question, which pieces of audio and visual evidence answer it and when they happen in the clip. **Browse** opens it beside a [QA submission file](JSONL_FORMAT.md) and joins the two by `question_id`; it only reads the evidence file and never changes or exports it. Adding evidence does not change the QA format (v1.1).
 
 The tables below are defined in [`evidence.js`](src/annotation_toolkit/static/evidence.js) (`EVIDENCE_MODALITIES`, `FUNCTION_NAMES`); a test checks this document against them.
 

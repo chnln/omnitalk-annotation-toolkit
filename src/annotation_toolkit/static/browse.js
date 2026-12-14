@@ -828,7 +828,7 @@ function refreshDetail() {
   const recompute = $("browse-recompute");
   if (recompute && line.data) {
     const expected = J.expectedDuration(line.data);
-    const off = expected !== null && expected > 0 && problems.some((item) => item.rule === "duration");
+    const off = expected !== null && expected > 0 && problems.some((item) => item.rule === "duration" || item.rule === "duration_rounded");
     recompute.hidden = !off;
     recompute.textContent = off ? `Set to ${expected} (end − start)` : "Recompute from times";
   }

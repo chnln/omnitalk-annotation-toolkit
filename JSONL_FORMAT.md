@@ -1,6 +1,6 @@
 # OmniTalk QA submission format (JSONL)
 
-**Format version: v1.0**
+**Format version: v1.1**
 
 This is the file format the **Browse** view reads, checks and writes: one multiple-choice question per line. It is separate from the [annotation project schema](SCHEMA.md) (schema 1.5), which the **Annotate** view imports and exports as JSON. Evidence annotations for these questions are a separate file, joined by `question_id`; see [EVIDENCE_FORMAT.md](EVIDENCE_FORMAT.md).
 
@@ -23,7 +23,7 @@ All ten fields are required.
 | `url` | string | YouTube watch URL of the original video: https://www.youtube.com/watch?v=VIDEO_ID. | `https://www.youtube.com/watch?v=M7lc1UVf-VE` |
 | `start_time` | string | HH:MM:SS.mmm, time in the original video where the clip starts. | `00:01:58.000` |
 | `end_time` | string | HH:MM:SS.mmm, later than start_time. | `00:02:32.000` |
-| `duration` | number | Seconds, equal to end_time − start_time to the millisecond, e.g. 34.0. | `34.0` |
+| `duration` | number | Seconds, equal to end_time − start_time to the millisecond, e.g. 34.0. A value rounded to fewer decimals is accepted with a warning. | `34.0` |
 | `question_id` | string | Unique in the file; usually <video_clip_id>_Q<n>. | `Demo-001_Q1` |
 | `scenario` | array of strings | 1 or 2 distinct scenario category names (list below). | `["Food & Dining"]` |
 | `question` | string | Non-empty question text. | `What does the man point at?` |
@@ -68,7 +68,8 @@ An **error** means the line does not follow the format. A **warning** points at 
 | `url_form` | warning | url uses the watch form https://www.youtube.com/watch?v=VIDEO_ID, without extra parameters. |
 | `time_format` | error | start_time and end_time use HH:MM:SS.mmm, with minutes and seconds below 60. |
 | `time_order` | error | end_time is later than start_time. |
-| `duration` | error | duration is a number equal to end_time − start_time, to the millisecond. |
+| `duration` | error | duration is a number equal to end_time − start_time, to the millisecond or rounded to the decimals written. |
+| `duration_rounded` | warning | duration gives end_time − start_time exactly, not rounded to fewer decimals. |
 | `question_id` | error | question_id is non-empty and unique in the file. |
 | `question_id_form` | warning | question_id has the form <video_clip_id>_Q<n>. |
 | `scenario` | error | scenario lists 1 or 2 distinct names from the scenario categories. |
@@ -89,3 +90,4 @@ An **error** means the line does not follow the format. A **warning** points at 
 Each change to the fields or rules bumps the version: the minor number for a new optional key, a new warning or a relaxed rule; the major number for a new required field or a stricter error.
 
 - **v1.0** (2026-11-22): First documented version: ten required fields, one question per line, the 12 scenario categories.
+- **v1.1** (2026-12-14): Relaxed: a duration written with fewer than three decimals that equals end_time − start_time after rounding to those decimals is a warning (duration_rounded), no longer an error.
