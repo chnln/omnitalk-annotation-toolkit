@@ -1,6 +1,6 @@
 import {
   STORAGE_KEY, LIMITS, createProject, createVideo, createClip, createQuestion, questionReadyError, MODALITIES,
-  parseYouTubeUrl, parseTime, formatTime, validateProject,
+  parseYouTubeUrl, parseTime, formatTime, validateProject, PLAYER_STEPS, steppedTime, positionAfterSeek,
   projectAnnotators, filterVideos, QUESTION_STATUS_FILTERS, videoRefIds, refIdConflicts,
   createEvidence, cueModality, formatAnnotation, formatAnnotationRows, spansOutside, SCENARIOS, NO_SCENARIO, CUE_HELP, FUNCTION_SUGGESTIONS, pageOptions,
 } from "./core.js";
@@ -59,6 +59,7 @@ let apiPromise = null;
 let mediaDuration = 0;
 let preview = null;
 let playbackBounded = false;
+let pendingSeek = null; // our last seek while the player may not have reached it: { time, moving, at }
 let toastTimer;
 let memoryNeedsBackup = false;
 let storageBlocked = false;
@@ -703,16 +704,35 @@ function playerNotice(message = "", retry = false) {
   $("retry-player").hidden = !retry;
 }
 
+/**
+ * Where the player is. Right after a seek of ours the player still reports its old position, so until it reports the
+ * new one this is the position that was asked for: a step or a capture that follows a seek at once starts from there.
+ */
+function playerPosition() {
+  const reported = player?.getCurrentTime?.();
+  if (!pendingSeek) return reported;
+  const { time, arrived } = positionAfterSeek({ reported, pending: pendingSeek, waitedMs: Date.now() - pendingSeek.at });
+  if (arrived) pendingSeek = null;
+  return time;
+}
+
 /** The player position in the current video; NaN while the player is not ready or still holds another video. */
 function playerTime() {
-  return playerReady && playerVideoId === activeId ? player.getCurrentTime?.() : NaN;
+  return playerReady && playerVideoId === activeId ? playerPosition() : NaN;
 }
+
+/** The step buttons of the player's control row, with the seconds each one moves. The small steps pause the video. */
+const STEP_BUTTONS = {
+  "seek-back": -PLAYER_STEPS.skip, "step-back-fine": -PLAYER_STEPS.fine, "step-back-frame": -PLAYER_STEPS.frame,
+  "step-forward-frame": PLAYER_STEPS.frame, "step-forward-fine": PLAYER_STEPS.fine, "seek-forward": PLAYER_STEPS.skip,
+};
 
 function setPlayerReady(ready) {
   playerReady = ready;
+  if (!ready) pendingSeek = null;
   if (!ready) updateEvidencePlayhead(NaN);
   timelineUI?.track.classList.toggle("is-static", !ready);
-  for (const id of ["play-toggle", "seek-back", "seek-forward", "playback-rate", "capture-start", "capture-end"]) $(id).disabled = !ready;
+  for (const id of ["play-toggle", ...Object.keys(STEP_BUTTONS), "playback-rate", "capture-start", "capture-end"]) $(id).disabled = !ready;
   $("seek-range").disabled = !ready || !knownDuration();
   updateSelectionDuration();
   // Keep annotation/download controls stable as the asynchronous player loads.
@@ -811,6 +831,8 @@ async function loadPlayer(video, start = 0) {
         },
         onStateChange(event) {
           if (generation !== playerGeneration) return;
+          // Playback that starts while a seek is awaited: the position moves on from the one asked for.
+          if (event.data === YT.PlayerState.PLAYING && pendingSeek) pendingSeek.moving = true;
           updatePlayButton(event.data === YT.PlayerState.PLAYING);
           if (preview && (event.data === YT.PlayerState.ENDED || (event.data === YT.PlayerState.PAUSED && player.getCurrentTime() >= preview.end - 0.1))) {
             preview = null;
@@ -865,7 +887,7 @@ function reconcileDuration(video) {
 
 function updatePlayer() {
   if (!playerReady || !player) return;
-  const current = player.getCurrentTime?.();
+  const current = playerPosition();
   const duration = player.getDuration?.();
   if (!Number.isFinite(current) || current < 0) return;
   const video = currentVideo();
@@ -888,15 +910,32 @@ function updatePlayer() {
   updateEvidencePlayhead(current);
 }
 
-function seek(time) {
+function seek(time, { pause = false } = {}) {
   if (!playerReady) return;
   preview = null;
   playbackBounded = false;
   const bounded = Math.max(0, Math.min(knownDuration() ?? Infinity, time));
+  const state = player.getPlayerState?.();
+  if (pause) player.pauseVideo();
+  pendingSeek = { time: bounded, moving: !pause && (state === 1 || state === 3), at: Date.now() };
   player.seekTo(bounded, true);
+  // From any state but paused, YouTube starts playing after a seek; a small step leaves the video paused.
+  if (pause && state !== 2) player.pauseVideo();
   $("current-time").textContent = clock(bounded);
   updateEvidencePlayhead(bounded);
   $("player-footnote").textContent = "Playback needs internet · Times refer to the original video";
+}
+
+/**
+ * Moves the player by a step from where it is, counting a step that is still on its way, so quick clicks add up.
+ * A step ends at the start or the end of the video, not at the clip's limits. A small step pauses the video first:
+ * a step of that size means nothing while the video plays.
+ */
+function stepPlayer(step) {
+  if (!playerReady) return;
+  const from = playerPosition();
+  if (!Number.isFinite(from) || from < 0) return;
+  seek(steppedTime(from, step, knownDuration()), { pause: Math.abs(step) < 1 });
 }
 
 function togglePlay() {
@@ -904,23 +943,36 @@ function togglePlay() {
   preview = null;
   const playing = player.getPlayerState() === 1;
   // seekTo clears a previous endSeconds bound before normal playback resumes.
-  if (playbackBounded) { player.seekTo(player.getCurrentTime(), true); playbackBounded = false; }
+  if (playbackBounded) { player.seekTo(playerPosition(), true); playbackBounded = false; }
   if (playing) player.pauseVideo();
-  else player.playVideo();
+  else { if (pendingSeek) pendingSeek.moving = true; player.playVideo(); }
 }
 
 function previewInterval(start, end) {
   if (!playerReady) return showToast("The player is not ready. Manual annotation is still available.", true);
   preview = { start, end };
   playbackBounded = true;
+  pendingSeek = null; // the video is loaded again at the span's start; no seek of ours is awaited
   // Let YouTube enforce the endpoint even when background timers are throttled.
   player.loadVideoById({ videoId: currentVideo().video_id, startSeconds: start, endSeconds: end });
   $("player-footnote").textContent = `Previewing ${clock(start)} – ${clock(end)}`;
 }
 
+/** The tooltip of a button that takes the player position, with that position when there is one. */
+function captureHint() {
+  const now = playerTime();
+  return Number.isFinite(now) && now >= 0 ? `Take the player's current position (${clock(now)})` : "Take the player's current position";
+}
+/** Keeps a capture button's tooltip at the position it would take, each time the button is pointed at or focused. */
+function showsCaptureHint(button) {
+  button.title = captureHint();
+  for (const name of ["pointerenter", "focus"]) button.addEventListener(name, () => { button.title = captureHint(); });
+  return button;
+}
+
 function captureTime(id) {
   if (!playerReady) return;
-  const value = player.getCurrentTime();
+  const value = playerPosition();
   if (!Number.isFinite(value) || value < 0) return;
   $(id).value = clock(value);
   rememberDraft();
@@ -1451,11 +1503,11 @@ function renderEvidenceEditor(q, clip) {
         });
         return input;
       });
-      const capture = (key) => qaButton(key === "start_seconds" ? "Start = now" : "End = now", () => {
+      const capture = (key) => showsCaptureHint(qaButton(key === "start_seconds" ? "Set start here" : "Set end here", () => {
         const now = playerTime();
         if (!Number.isFinite(now)) return fail("The player is not ready. Type the time instead.");
         setSpan(key, Math.round(now * 1000) / 1000);
-      }, "capture-button");
+      }, "capture-button"));
       const play = actionButton(`Play evidence ${i + 1} span ${j + 1}`, "play", () => previewInterval(span.start_seconds, span.end_seconds));
       play.dataset.action = "play-evidence";
       play.disabled = !playerReady;
@@ -1636,12 +1688,12 @@ $("load-example").addEventListener("click", () => addVideo("https://www.youtube.
 $("add-video-focus").addEventListener("click", () => $("source-url").focus());
 $("retry-player").addEventListener("click", () => { if (currentVideo()) loadPlayer(currentVideo()); });
 $("play-toggle").addEventListener("click", togglePlay);
-$("seek-back").addEventListener("click", () => seek(player.getCurrentTime() - 5));
-$("seek-forward").addEventListener("click", () => seek(player.getCurrentTime() + 5));
+for (const [id, step] of Object.entries(STEP_BUTTONS)) $(id).addEventListener("click", () => stepPlayer(step));
 $("seek-range").addEventListener("input", () => seek(Number($("seek-range").value)));
 $("playback-rate").addEventListener("change", () => { if (playerReady) player.setPlaybackRate(Number($("playback-rate").value)); });
 $("capture-start").addEventListener("click", () => captureTime("clip-start"));
 $("capture-end").addEventListener("click", () => captureTime("clip-end"));
+for (const id of ["capture-start", "capture-end"]) showsCaptureHint($(id));
 $("preview-draft").addEventListener("click", () => {
   try { const clip = draftClip(); previewInterval(clip.start_seconds, clip.end_seconds); }
   catch (error) { fieldError("clip-error", error.message); }

@@ -511,3 +511,36 @@ test("the 1.5 example imports unchanged", () => {
   assert.equal(example.schema_version, "1.5");
   assert.deepEqual(validateProject(structuredClone(example)), example);
 });
+
+test("player steps: sizes, whole milliseconds, and the ends of the video (issue #35)", async () => {
+  const { PLAYER_STEPS, steppedTime } = await import("../src/annotation_toolkit/static/core.js");
+  assert.deepEqual(PLAYER_STEPS, { skip: 5, fine: 0.1, frame: 0.04 });
+  assert.equal(steppedTime(17.315, PLAYER_STEPS.frame), 17.355);
+  assert.equal(steppedTime(17.315, -PLAYER_STEPS.frame), 17.275);
+  assert.equal(steppedTime(17.315, PLAYER_STEPS.fine), 17.415);
+  assert.equal(steppedTime(17.315, -PLAYER_STEPS.skip), 12.315);
+  assert.equal(steppedTime(0.1 + 0.2, 0.1), 0.4, "no binary-fraction tail");
+  assert.equal(steppedTime(0.03, -0.04), 0, "not before the start");
+  assert.equal(steppedTime(2, -5, 363), 0);
+  assert.equal(steppedTime(362.98, 0.04, 363), 363, "not past the end");
+  assert.equal(steppedTime(362.98, 0.04), 363.02, "an unknown length is no limit");
+  assert.equal(steppedTime(362.98, 5, 363), 363);
+});
+
+test("the position after a seek is the one asked for until the player reports it (issue #35)", async () => {
+  const { positionAfterSeek } = await import("../src/annotation_toolkit/static/core.js");
+  assert.deepEqual(positionAfterSeek({ reported: 17.315, pending: null, waitedMs: 0 }), { time: 17.315, arrived: true }, "no seek awaited");
+  const paused = { time: 17.355, moving: false };
+  assert.deepEqual(positionAfterSeek({ reported: 17.315, pending: paused, waitedMs: 0 }), { time: 17.355, arrived: false }, "the old position, one frame away");
+  assert.deepEqual(positionAfterSeek({ reported: 17.315, pending: paused, waitedMs: 1900 }), { time: 17.355, arrived: false });
+  assert.deepEqual(positionAfterSeek({ reported: 17.355, pending: paused, waitedMs: 60 }), { time: 17.355, arrived: true }, "the player reports the position");
+  assert.deepEqual(positionAfterSeek({ reported: 17.315, pending: paused, waitedMs: 2001 }), { time: 17.315, arrived: true }, "nothing is waited for longer than 2 s");
+  assert.deepEqual(positionAfterSeek({ reported: NaN, pending: paused, waitedMs: 10 }), { time: 17.355, arrived: false }, "a player without a reading");
+  const playing = { time: 40, moving: true };
+  assert.deepEqual(positionAfterSeek({ reported: 45.06, pending: playing, waitedMs: 60 }), { time: 40, arrived: false }, "still running on from before a step back");
+  assert.deepEqual(positionAfterSeek({ reported: 35.06, pending: playing, waitedMs: 60 }), { time: 40, arrived: false }, "still before a step forward");
+  assert.deepEqual(positionAfterSeek({ reported: 40.08, pending: playing, waitedMs: 100 }), { time: 40.08, arrived: true }, "playing on from the position asked for");
+  assert.deepEqual(positionAfterSeek({ reported: 40.9, pending: playing, waitedMs: 100 }), { time: 40, arrived: false }, "further on than playback can have gone");
+  assert.deepEqual(positionAfterSeek({ reported: 39.96, pending: playing, waitedMs: 100 }), { time: 39.96, arrived: true }, "a playing video that lands just before the position");
+  assert.deepEqual(positionAfterSeek({ reported: 45.06, pending: playing, waitedMs: 2001 }), { time: 45.06, arrived: true });
+});
