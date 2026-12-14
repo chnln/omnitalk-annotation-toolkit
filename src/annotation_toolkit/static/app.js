@@ -441,7 +441,7 @@ function renderStats() {
     count += video.clips.length;
     duration += video.clips.reduce((sum, clip) => sum + clip.end_seconds - clip.start_seconds, 0);
   }
-  $("total-clips").textContent = String(count).padStart(2, "0");
+  $("total-clips").textContent = String(count);
   $("total-duration").textContent = formatTime(duration);
 }
 
@@ -1292,7 +1292,7 @@ function renderQAEditor(focusKey = document.activeElement?.dataset?.focusKey) {
   if (!clip) return;
   if (!clip.questions.some(q => q.id === qaQuestionId)) qaQuestionId = clip.questions[0]?.id ?? null;
   const q = clip.questions.find(q => q.id === qaQuestionId);
-  if (!q) { host.append(el("div", "qa-empty", "One clip, many questions. Add your first question to begin.")); return; }
+  if (!q) { host.append(el("div", "qa-empty", "No questions for this clip yet. Add the first one.")); return; }
   function field(label, key, max, rows) {
     const wrapper = el("label", "qa-field", label);
     const input = el("textarea"); input.value = q[key]; input.maxLength = max; input.rows = rows;

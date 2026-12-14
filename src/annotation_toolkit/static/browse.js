@@ -78,7 +78,6 @@ function confirmAction(title, message, acceptLabel) {
     dialog.showModal();
   });
 }
-const pad2 = (n) => String(n).padStart(2, "0");
 const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 
 /* ---------- Storage: only the Browse keys ---------- */
@@ -490,8 +489,6 @@ function saveRaw(text) {
 /* ---------- Rendering ---------- */
 
 function renderStats() {
-  $("browse-total").textContent = pad2(validation.summary.lines);
-  $("browse-error-total").textContent = pad2(validation.summary.errorLines);
   $("browse-export").disabled = !current();
   $("browse-undo").disabled = !(history.get(activeId)?.length);
 }
@@ -737,7 +734,7 @@ function renderDetail() {
   formTarget = { id: dataset.id, index: currentIndex() };
   const header = el("div", "browse-detail-heading");
   const titles = el("div");
-  titles.append(el("span", "section-kicker", `LINE ${line.number} OF ${fileLabel(dataset).toUpperCase()}`), el("h2", "browse-detail-title", questionLabel(dataset, line)));
+  titles.append(el("span", "section-kicker", `Line ${line.number} of ${fileLabel(dataset)}`), el("h2", "browse-detail-title", questionLabel(dataset, line)));
   const badges = el("div", "browse-item-badges");
   badges.id = "browse-detail-badges";
   const actions = el("div", "browse-detail-actions");
@@ -1025,7 +1022,6 @@ function renderVideo() {
   if (sources.yt) {
     const start = J.parseClock(line.data.start_time);
     links.append(link(`YouTube at ${start === null ? "0:00" : J.formatShortClock(start).replace(/\.\d+$/, "")} ↗`, sources.yt.watch));
-    links.append(el("span", "mono browse-video-url", sources.yt.watch));
   }
   if (sources.driveId) links.append(link("Open in Drive ↗", J.driveViewUrl(sources.driveId)));
   if (sources.local) links.append(el("span", "browse-note", OPTIONS.ids ? `Local: ${sources.local.name}` : "Local file loaded"));
@@ -1528,7 +1524,7 @@ function renderFormat() {
   $("browse-format-version").textContent = `v${J.FORMAT_VERSION}`;
   const card = el("div", "format-card");
   const intro = el("div", "format-intro");
-  intro.append(el("span", "section-kicker", "THE FILE FORMAT"), el("h2", "", `OmniTalk QA submission format · v${J.FORMAT_VERSION}`),
+  intro.append(el("h2", "", `OmniTalk QA submission format · v${J.FORMAT_VERSION}`),
     el("p", "", "One multiple-choice question per line, as JSON. This is the format Browse checks and writes. It is separate from the Annotate view's project JSON (schema 1.5). The same text is in JSONL_FORMAT.md in the repository."));
   const notes = el("ul", "format-notes");
   notes.append(...J.FILE_NOTES.map((note) => el("li", "", note)));

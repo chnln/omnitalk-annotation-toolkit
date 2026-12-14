@@ -1500,7 +1500,7 @@ test("Browse edits stay on the shown line when a filter stops matching it, and f
   h.node("browse-search").value = "Demo-003";
   await h.node("browse-search").fire("input");
   assert.equal(h.browseAPI.state().datasets[0].lines[2].data.video_clip_id, "Demo-003");
-  assert.match(h.node("browse-detail").textContent, /LINE 4 OF/, "a search that excludes the selected line moves to the first match");
+  assert.match(h.node("browse-detail").textContent, /Line 4 of/, "a search that excludes the selected line moves to the first match");
 });
 
 test("Browse keeps warning about QA edits that could not be saved, even after a preference is saved", async () => {
@@ -1640,7 +1640,7 @@ test("?ids=off shows neutral labels in place of IDs and file names, and edits st
   const items = h.node("browse-list").querySelectorAll(".browse-item");
   assert.deepEqual(items.map((item) => item.querySelector(".browse-item-title").textContent), ["Clip 1 · Q1", "Clip 1 · Q2", "Clip 2 · Q1", "Clip 3 · Q1"]);
   assert.equal(h.node("browse-detail").querySelector(".browse-detail-title").textContent, "Clip 1 · Q1");
-  assert.match(h.node("browse-detail").textContent, /LINE 1 OF QA FILE 1/);
+  assert.match(h.node("browse-detail").textContent, /Line 1 of QA file 1/);
   assert.equal(h.node("browse-dataset").children[0].textContent, "QA file 1 · 4 lines");
   assert.equal(h.node("browse-detail").querySelector('[data-key="video_clip_id"]'), null, "the ID fields are not shown");
   assert.equal(h.node("browse-detail").querySelector('[data-key="question_id"]'), null);
@@ -1712,4 +1712,14 @@ test("Browse reports evidence ids that do not match, names near misses, and show
   assert.ok(h.node("browse-video").querySelector(".browse-stage").children[0].src.startsWith("https://www.youtube.com/embed/"));
   assert.equal(h.node("browse-video").querySelector(".ev-needs-player"), null);
   assert.ok(h.node("browse-video").querySelector(".ev-controls"));
+});
+
+test("the style sheets set no text below 11 px, and the page carries no slogans", () => {
+  for (const name of ["styles.css", "browse.css", "downloads.css"]) {
+    const css = readFileSync(new URL(`../src/annotation_toolkit/static/${name}`, import.meta.url), "utf8");
+    const sizes = [...css.matchAll(/font(?:-size)?:[^;}]*?(\d+(?:\.\d+)?)px/g)].map((match) => Number(match[1]));
+    assert.ok(sizes.length > 0 && Math.min(...sizes) >= 11, `${name}: smallest font size is ${Math.min(...sizes)}px`);
+  }
+  assert.doesNotMatch(html, /class="eyebrow"|section-kicker|heading-dot|brand-period/);
+  assert.equal((html.match(/<h1\b/g) || []).length, 2, "each view keeps one heading");
 });

@@ -49,7 +49,7 @@ export function initDownloads({ getVideo, getRange, getClips }) {
   // Only this fixed template uses HTML; all source metadata and server messages use textContent.
   dialog.innerHTML = `
     <div class="download-dialog-heading">
-      <div><div class="eyebrow">SAVE TO YOUR COMPUTER</div><h2 id="download-heading">Download video</h2></div>
+      <div><h2 id="download-heading">Download video</h2></div>
       <button type="button" class="icon-button" id="download-close" aria-label="Close download dialog">×</button>
     </div>
     <p class="download-source-title" id="download-source-title"></p>
@@ -516,7 +516,7 @@ function initBrowserDownloads(getVideo, getClips) {
   dialog.id = "download-dialog";
   dialog.setAttribute("aria-labelledby", "download-heading");
   dialog.innerHTML = `
-    <div class="download-dialog-heading"><div><div class="eyebrow">LOCAL APP REQUIRED</div><h2 id="download-heading">Download videos locally</h2></div><button type="button" class="icon-button" id="download-close" aria-label="Close download dialog">×</button></div>
+    <div class="download-dialog-heading"><div><h2 id="download-heading">Download videos locally</h2></div><button type="button" class="icon-button" id="download-close" aria-label="Close download dialog">×</button></div>
     <p class="download-source-title">This browser edition supports annotation and JSON export. GitHub Pages cannot run the Python service that downloads and cuts videos.</p>
     <ol class="browser-download-steps"><li>Export your annotations as JSON.</li><li>Install and start the local app using the README instructions.</li><li>Import your JSON there, then download a video, a single clip, or all saved clips.</li></ol>
     <p class="download-format-note">Nothing is uploaded to the repository. Downloads in the local app ask you to choose a destination on your own computer.</p>
