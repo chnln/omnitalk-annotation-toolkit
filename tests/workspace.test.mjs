@@ -1085,12 +1085,12 @@ test("cue chips explain the Doc's modality elements and function categories inse
   const button = (text) => all().find((n) => n.tagName === "BUTTON" && n.textContent === text);
   const q = () => w.api.state().project.videos[0].clips[0].questions[0];
   await button("Audio").click(); await button("Visual").click(); await button("Text").click();
-  assert.deepEqual(["Speech content", "Prosody", "Environmental Sound", "Voice Characteristics", "Vocalization", "Scene", "Action", "Event", "Body Gesture", "Facial Expression", "Gaze", "Human Status & Appearance", "Object", "Subtitles", "Written language"].filter((label) => !button(label)), []);
+  assert.deepEqual(["Speech Content", "Prosody", "Environmental Sound", "Voice Characteristics & Voice Source", "Vocalization", "Scene", "Action", "Event", "Body Gesture", "Facial Expression", "Gaze", "Human Appearance & State", "Object & Entity", "Subtitles", "Written Language"].filter((label) => !button(label)), []);
   assert.match(button("Action").title, /intentional or goal-directed/);
   assert.match(button("Event").title, /need not be intentional/);
   assert.match(button("Body Gesture").title, /does not change the physical world/);
   assert.match(button("Gaze").title, /head movement/);
-  assert.match(button("Written language").title, /not transcription/);
+  assert.match(button("Written Language").title, /not transcription/);
   assert.ok(all().some((n) => /Scene: the whole setting; Object: one thing in it/.test(n.textContent)));
   await button("Event").click();
   await button("+ Add evidence").click();

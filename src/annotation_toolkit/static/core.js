@@ -270,9 +270,9 @@ export function validateProject(data) {
  * lists it with the Visual signals; subtitles are a toolkit cue the Doc's list does not have.
  */
 export const MODALITIES = {
-  audio: { label: "Audio", cues: { speech_content: "Speech content", prosody: "Prosody", environmental_sounds: "Environmental Sound", voice_characteristics: "Voice Characteristics", vocalization: "Vocalization" } },
-  visual: { label: "Visual", cues: { scene: "Scene", action: "Action", event: "Event", gesture: "Body Gesture", facial_expression: "Facial Expression", gaze: "Gaze", person_appearance: "Human Status & Appearance", object: "Object" } },
-  text: { label: "Text", cues: { subtitles: "Subtitles", scene_text: "Written language" } },
+  audio: { label: "Audio", cues: { speech_content: "Speech Content", prosody: "Prosody", environmental_sounds: "Environmental Sound", voice_characteristics: "Voice Characteristics & Voice Source", vocalization: "Vocalization" } },
+  visual: { label: "Visual", cues: { scene: "Scene", action: "Action", event: "Event", gesture: "Body Gesture", facial_expression: "Facial Expression", gaze: "Gaze", person_appearance: "Human Appearance & State", object: "Object & Entity" } },
+  text: { label: "Text", cues: { subtitles: "Subtitles", scene_text: "Written Language" } },
 };
 /** One-line definitions from the Doc's Modality Elements list, shown as tooltips. */
 export const CUE_HELP = {
@@ -287,8 +287,8 @@ export const CUE_HELP = {
   gesture: "Body gesture: primarily serves a communicative function and typically does not change the physical world, unlike an Action.",
   facial_expression: "Facial expression.",
   gaze: "The direction, target and movement of a person's attention, shown by eye orientation and gaze shifts; includes head movement closely related to gaze.",
-  person_appearance: "Human status and appearance.",
-  object: "An object; the setting as a whole is a Scene.",
+  person_appearance: "Human appearance and state.",
+  object: "An object or entity; the setting as a whole is a Scene.",
   subtitles: "Subtitles or captions shown in the video, only when the answer needs them. Not in the Doc's list, which excludes transcription.",
   scene_text: "Written language in the video, e.g. a phone message or written notes; not transcription. The Doc lists it with the Visual signals.",
 };

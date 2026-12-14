@@ -407,8 +407,9 @@ test("1.4 files keep ref IDs and evidence; action_event and object_scene become 
   assert.deepEqual(LEGACY_CUE_RENAMES, { action_event: "action", object_scene: "object" });
   assert.deepEqual(Object.keys(MODALITIES.audio.cues), ["speech_content", "prosody", "environmental_sounds", "voice_characteristics", "vocalization"]);
   assert.deepEqual(Object.keys(MODALITIES.visual.cues), ["scene", "action", "event", "gesture", "facial_expression", "gaze", "person_appearance", "object"]);
-  assert.deepEqual(Object.values(MODALITIES.visual.cues), ["Scene", "Action", "Event", "Body Gesture", "Facial Expression", "Gaze", "Human Status & Appearance", "Object"]);
-  assert.equal(MODALITIES.text.cues.scene_text, "Written language");
+  assert.deepEqual(Object.values(MODALITIES.visual.cues), ["Scene", "Action", "Event", "Body Gesture", "Facial Expression", "Gaze", "Human Appearance & State", "Object & Entity"]);
+  assert.deepEqual(Object.values(MODALITIES.audio.cues), ["Speech Content", "Prosody", "Environmental Sound", "Voice Characteristics & Voice Source", "Vocalization"]);
+  assert.equal(MODALITIES.text.cues.scene_text, "Written Language");
   const p = createProject(); p.schema_version = "1.4";
   const v = createVideo(parseYouTubeUrl(ID));
   const clip = createClip({ start_seconds: 60, end_seconds: 90, ref_id: "R8-03" }); delete clip.scenarios;
