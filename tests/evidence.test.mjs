@@ -55,6 +55,10 @@ test("odd rows are reported as problems and rendered neutrally, never thrown", (
   ].join("\n"));
   const [record] = parsed.records;
   assert.equal(record.rows.length, 6);
+  // Problems about function labels are also listed apart, so a page that hides the labels can hide them.
+  assert.equal(record.functionProblems.length, 5);
+  assert.ok(record.functionProblems.every((message) => record.problems.includes(message) && /function/i.test(message)));
+  assert.ok(record.problems.filter((message) => !record.functionProblems.includes(message)).every((message) => !/function/i.test(message)));
   const telepathy = record.rows.find((row) => row.description === "x");
   assert.deepEqual([telepathy.modality.known, telepathy.modality.group, telepathy.modality.name], [false, null, "Telepathy"]);
   assert.deepEqual(telepathy.functions.map((item) => [item.code, item.name, item.known]), [["F9.9", "Read Minds", false], [null, "", false]]);

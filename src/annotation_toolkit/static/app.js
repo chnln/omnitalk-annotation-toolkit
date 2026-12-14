@@ -2,11 +2,13 @@ import {
   STORAGE_KEY, LIMITS, createProject, createVideo, createClip, createQuestion, questionReadyError, MODALITIES,
   parseYouTubeUrl, parseTime, formatTime, validateProject,
   projectAnnotators, filterVideos, QUESTION_STATUS_FILTERS, videoRefIds, refIdConflicts,
-  createEvidence, cueModality, formatAnnotation, formatAnnotationRows, spansOutside, SCENARIOS, NO_SCENARIO, CUE_HELP, FUNCTION_SUGGESTIONS,
+  createEvidence, cueModality, formatAnnotation, formatAnnotationRows, spansOutside, SCENARIOS, NO_SCENARIO, CUE_HELP, FUNCTION_SUGGESTIONS, pageOptions,
 } from "./core.js";
 import { initDownloads } from "./downloads.js";
 
 const isStaticMode = document.body.dataset.mode === "static";
+// ?functions=off: function labels are not shown, asked for or copied. Stored function text is kept and exported.
+const SHOW_FUNCTIONS = pageOptions(typeof location === "undefined" ? "" : location.search).functions;
 
 const $ = (id) => document.getElementById(id);
 const WORKSPACE_KEY = `${STORAGE_KEY}.workspace`;
@@ -1175,8 +1177,9 @@ function renderEvidenceEditor(q, clip) {
   add.dataset.focusKey = "add-evidence";
   add.disabled = q.annotations.length >= LIMITS.evidencePerQuestion;
   heading.append(el("strong", "", "Annotation · evidence with time spans"), add);
-  box.append(heading, el("p", "qa-help", "One line per piece of evidence needed for the answer: what is said or seen, when, and for non-speech evidence its function in the communication. Times are in the original video; spans may be non-contiguous."),
+  if (SHOW_FUNCTIONS) box.append(heading, el("p", "qa-help", "One line per piece of evidence needed for the answer: what is said or seen, when, and for non-speech evidence its function in the communication. Times are in the original video; spans may be non-contiguous."),
     el("p", "qa-help", "Write the function at a more abstract, generalizable level than the evidence description: what the signal does in the interaction (e.g. Indicates an object referent), not how it fits this dialogue."));
+  else box.append(heading, el("p", "qa-help", "One line per piece of evidence needed for the answer: what is said or seen, and when. Times are in the original video; spans may be non-contiguous."));
   const cueOptions = Object.entries(MODALITIES).flatMap(([, group]) => Object.entries(group.cues).map(([cue, label]) => [cue, `${group.label} · ${label}`]));
   for (const [i, e] of q.annotations.entries()) {
     const card = el("div", "qa-evidence");
@@ -1245,7 +1248,7 @@ function renderEvidenceEditor(q, clip) {
     addSpan.dataset.focusKey = `add-span-${e.id}`;
     addSpan.disabled = e.spans.length >= LIMITS.spansPerEvidence;
     card.append(addSpan);
-    if (e.cue !== "speech_content" || e.function) {
+    if (SHOW_FUNCTIONS && (e.cue !== "speech_content" || e.function)) {
       const fn = el("textarea"); fn.rows = 1; fn.maxLength = 2000; fn.value = e.function;
       fn.placeholder = "Function in the communication, e.g. Indicates an object referent";
       fn.setAttribute("aria-label", `Evidence ${i + 1} function`);
@@ -1273,9 +1276,9 @@ function renderEvidenceEditor(q, clip) {
     for (const [value, label] of [["source", "Original video time"], ["clip", "Clip time (00:00 = clip start)"]]) { const o = el("option", "", label); o.value = value; base.append(o); }
     base.value = annotationClipTime ? "clip" : "source";
     base.addEventListener("change", () => { annotationClipTime = base.value === "clip"; });
-    const rowsCopy = qaButton("Copy as team text", () => copyText(formatAnnotationRows(q, clip, { clipTime: annotationClipTime })));
-    rowsCopy.title = "Annotation rows as in the team Doc: [MM:SS.mmm–MM:SS.mmm] (label): description, then the Function and Scenario Category lines";
-    const spanCopy = qaButton("Copy in time_span format", () => copyText(formatAnnotation(q, clip, { clipTime: annotationClipTime })), "text-button");
+    const rowsCopy = qaButton("Copy as team text", () => copyText(formatAnnotationRows(q, clip, { clipTime: annotationClipTime, functions: SHOW_FUNCTIONS })));
+    rowsCopy.title = `Annotation rows as in the team Doc: [MM:SS.mmm–MM:SS.mmm] (label): description, then the ${SHOW_FUNCTIONS ? "Function and Scenario Category lines" : "Scenario Category line"}`;
+    const spanCopy = qaButton("Copy in time_span format", () => copyText(formatAnnotation(q, clip, { clipTime: annotationClipTime, functions: SHOW_FUNCTIONS })), "text-button");
     spanCopy.title = "Older format: (label): description [time_span: MM:SS ~ MM:SS], in whole seconds";
     tools.append(rowsCopy, base, spanCopy);
     box.append(tools);

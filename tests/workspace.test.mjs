@@ -68,7 +68,7 @@ class Node {
   set textContent(text) { this._text = String(text); this.replaceChildren(); }
 }
 
-function workspace(savedStorage = [], { mode = "local", failSidebarStorage = false, beforeSetItem = null, browse = false } = {}) {
+function workspace(savedStorage = [], { mode = "local", failSidebarStorage = false, beforeSetItem = null, browse = false, search = "" } = {}) {
   const document = {
     activeElement: null,
     downloads: [],
@@ -119,7 +119,7 @@ function workspace(savedStorage = [], { mode = "local", failSidebarStorage = fal
     ...core, document, window, URL: BrowserURL, URLSearchParams, Blob, console, AbortSignal, J: jsonl, E: evidence, crypto: globalThis.crypto,
     CustomEvent: class { constructor(type, { detail } = {}) { this.type = type; this.detail = detail; } },
     Date: class extends Date { static now() { return now; } },
-    location: { origin: "http://127.0.0.1:8765" },
+    location: { origin: "http://127.0.0.1:8765", search },
     navigator: { clipboard: { writeText: async (text) => { clipboard.push(text); } } },
     localStorage: {
       getItem: (key) => { if (failSidebarStorage && key === sidebarStorageKey) throw new Error("Preference storage unavailable"); return storage.get(key) ?? null; },
@@ -1109,6 +1109,39 @@ test("cue chips explain the Doc's modality elements and function categories inse
   assert.ok(all().some((n) => /more abstract, generalizable level than the evidence description/.test(n.textContent)));
 });
 
+test("?functions=off leaves function labels out of Annotate and of copied text, and keeps stored function text", async () => {
+  const w = workspace([], { search: "?functions=off" });
+  w.api.addVideo("M7lc1UVf-VE");
+  w.fill("10", "40", "clip"); w.api.saveClip();
+  await w.node("qa-add").click();
+  const descendants = (node) => node.children.flatMap((child) => [child, ...descendants(child)]);
+  const all = () => descendants(w.node("qa-editor"));
+  const labelled = (label) => all().find((n) => n.attributes["aria-label"] === label);
+  const button = (text) => all().find((n) => n.tagName === "BUTTON" && n.textContent === text);
+  const q = () => w.api.state().project.videos[0].clips[0].questions[0];
+  await button("Visual").click();
+  await button("Event").click();
+  await button("+ Add evidence").click();
+  assert.equal(q().annotations[0].cue, "event");
+  assert.equal(labelled("Evidence 1 function"), undefined, "no function field");
+  assert.equal(labelled("Evidence 1 function category"), undefined, "no category list");
+  assert.ok(!all().some((n) => /function/i.test(n._text ?? "")), "no help text about functions");
+  // Function text that is already stored stays in the project and in exports; it is only not shown or copied.
+  q().annotations[0].function = "Triggers a reaction";
+  q().annotations[0].content = "A glass falls";
+  await button("Copy as team text").click();
+  assert.doesNotMatch(w.clipboard.at(-1), /Function/);
+  assert.match(w.clipboard.at(-1), /\(event\): A glass falls/);
+  await button("Copy in time_span format").click();
+  assert.doesNotMatch(w.clipboard.at(-1), /Function/);
+  assert.equal(q().annotations[0].function, "Triggers a reaction");
+
+  // Without the parameter the same line shows its function field.
+  const shown = workspace([...w.storage]);
+  const shownAll = () => descendants(shown.node("qa-editor"));
+  assert.ok(shownAll().some((n) => n.attributes["aria-label"] === "Evidence 1 function"));
+});
+
 test("a playhead within half a millisecond of the clip end adds no empty span (issue #15)", async () => {
   const w = workspace();
   w.api.addVideo("M7lc1UVf-VE"); w.resolveAPI(); await w.flush(); w.instances.at(-1).ready();
@@ -1516,6 +1549,22 @@ test("Browse joins an evidence file to the open QA file, marks and filters quest
   assert.equal(JSON.parse(h.storage.get(BROWSE_EVIDENCE)).text, "");
   assert.equal(h.node("browse-evidence").children.length, 0);
   assert.equal(h.node("browse-evidence-filter").hidden, true);
+});
+
+test("?functions=off leaves function chips and function warnings out of Browse", async () => {
+  const withBadName = evidenceExample.replace("F2.1 Speaker Resolution", "F2.1 Who speaks");
+  for (const [search, chips, warned] of [["", true, true], ["?view=browse&functions=off", false, false]]) {
+    const h = workspace([], { browse: true, search });
+    await h.node("view-browse").fire("click");
+    await browseImport(h, fakeFile("example.jsonl", qaExample), fakeFile("evidence.jsonl", withBadName));
+    const panel = h.node("browse-evidence");
+    assert.equal(panel.querySelectorAll(".ev-row").length, 3, "the rows are shown either way");
+    assert.equal(panel.querySelectorAll(".ev-fn").length > 0, chips, search);
+    assert.equal(/F2\.1 is “Speaker Resolution”/.test(panel.textContent), warned, search);
+    assert.equal(/problem.* in the rows of/.test(h.node("browse-import-report-text").textContent), warned, search);
+    const importButton = h.node("browse-evidence-import");
+    assert.equal(/function codes/.test(importButton.title ?? importButton.attributes.title), chips, search);
+  }
 });
 
 test("Browse reports evidence ids that do not match, names near misses, and shows rows only on the Drive source", async () => {

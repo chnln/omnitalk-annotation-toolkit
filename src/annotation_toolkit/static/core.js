@@ -292,6 +292,15 @@ export const CUE_HELP = {
   subtitles: "Subtitles or captions shown in the video, only when the answer needs them. Not in the Doc's list, which excludes transcription.",
   scene_text: "Written language in the video, e.g. a phone message or written notes; not transcription. The Doc lists it with the Visual signals.",
 };
+/**
+ * Display options a link can set: ?functions=off leaves function labels out of the page, ?ids=off shows neutral
+ * labels in place of clip and question IDs. Both default to shown; neither changes stored data, files or exports.
+ */
+export function pageOptions(search) {
+  const params = new URLSearchParams(typeof search === "string" ? search : "");
+  return { functions: params.get("functions") !== "off", ids: params.get("ids") !== "off" };
+}
+
 /** Abstract function categories from the Doc; "…" marks a verb the annotator completes, e.g. "Elicits a question". */
 export const FUNCTION_SUGGESTIONS = [
   ["Indicates a person referent", ""],
@@ -351,10 +360,10 @@ export const TEAM_ROW_LABELS = {
 /**
  * Render a question's evidence as the team Doc's Annotation rows, "[MM:SS.mmm–MM:SS.mmm] (label): description":
  * one row per evidence line in temporal order, its spans side by side, then a Function block for the non-speech
- * lines that have one and the clip's Scenario Category. A non-speech label used on several lines is numbered
+ * lines that have one (left out with `functions: false`) and the clip's Scenario Category. A non-speech label used on several lines is numbered
  * ("action 1", "action 2") so each Function line names its row.
  */
-export function formatAnnotationRows(question, clip, { clipTime = false } = {}) {
+export function formatAnnotationRows(question, clip, { clipTime = false, functions: withFunctions = true } = {}) {
   const offset = clipTime ? clip.start_seconds : 0;
   const time = (value) => formatTime(Math.max(0, value - offset), { milliseconds: true });
   const speech = (e) => e.cue === "speech_content";
@@ -369,7 +378,7 @@ export function formatAnnotationRows(question, clip, { clipTime = false } = {}) 
     row.label = !speech(row.e) && totals[row.e.cue] > 1 ? `${base} ${seen[row.e.cue] = (seen[row.e.cue] || 0) + 1}` : base;
   }
   const lines = ["Annotation:", ...rows.map(({ e, spans, label }) => [...spans.map((s) => `[${time(s.start_seconds)}–${time(s.end_seconds)}]`), `(${label}):`, e.content.trim()].filter(Boolean).join(" "))];
-  const functions = rows.filter(({ e }) => !speech(e) && e.function.trim());
+  const functions = withFunctions ? rows.filter(({ e }) => !speech(e) && e.function.trim()) : [];
   if (functions.length) lines.push("Function of Non-Speech Content Modalities:", ...functions.map(({ e, label }) => `(${label}): ${e.function.trim()}`));
   const scenarios = (clip.scenarios || []).map((id) => SCENARIOS[id] ?? id);
   if (scenarios.length) lines.push(`Scenario Category: ${scenarios.join("; ")}`);
@@ -377,7 +386,7 @@ export function formatAnnotationRows(question, clip, { clipTime = false } = {}) 
 }
 
 /** Render a question's evidence in the older time_span format: "(label): description [time_span: MM:SS ~ MM:SS]". */
-export function formatAnnotation(question, clip, { clipTime = false } = {}) {
+export function formatAnnotation(question, clip, { clipTime = false, functions: withFunctions = true } = {}) {
   const offset = clipTime ? clip.start_seconds : 0;
   const label = (cue) => TEAM_CUE_LABELS[cue] ?? cue;
   const lowest = Math.ceil(Math.max(0, clip.start_seconds - offset) - 1e-6);
@@ -393,7 +402,7 @@ export function formatAnnotation(question, clip, { clipTime = false } = {}) {
     return `[time_span: ${formatTime(from)} ~ ${formatTime(to)}]`;
   };
   const lines = ["Annotation:", ...question.annotations.map(e => `(${label(e.cue)}): ${e.content.trim()}${e.spans.length ? ` ${e.spans.map(span).join(" & ")}` : ""}`)];
-  const functions = question.annotations.filter(e => e.function.trim());
+  const functions = withFunctions ? question.annotations.filter(e => e.function.trim()) : [];
   if (functions.length) lines.push("Function of non-speech content to communication:", ...functions.map(e => `(${label(e.cue)}) ${e.function.trim()}`));
   return lines.join("\n");
 }

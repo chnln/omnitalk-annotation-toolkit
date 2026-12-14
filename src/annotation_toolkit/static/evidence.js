@@ -104,7 +104,7 @@ export function looksLikeEvidence(text) {
 function parseRow(value, position) {
   const problems = [];
   const label = `row ${position}`;
-  if (!isObject(value)) return { position, modality: modalityInfo(""), description: "", spans: [], functions: [], problems: [`${label} is not an object.`] };
+  if (!isObject(value)) return { position, modality: modalityInfo(""), description: "", spans: [], functions: [], problems: [`${label} is not an object.`], functionProblems: [] };
   const modality = modalityInfo(value.modality);
   if (typeof value.modality !== "string" || !value.modality.trim()) problems.push(`${label} has no modality.`);
   else if (!modality.known) problems.push(`${label}: unknown modality “${modality.name}”.`);
@@ -126,18 +126,21 @@ function parseRow(value, position) {
       spans.push({ startMs: start, endMs: end });
     });
   }
+  // Problems that only concern function labels are also listed on their own, so a page that hides the labels can hide them.
+  const functionProblems = [];
   let functions = [];
   if (value.functions !== undefined) {
-    if (!Array.isArray(value.functions)) problems.push(`${label}: functions is not a list.`);
+    if (!Array.isArray(value.functions)) functionProblems.push(`${label}: functions is not a list.`);
     else functions = value.functions.map(parseFunction);
   }
   for (const item of functions) {
-    if (!item.code) problems.push(`${label}: function “${item.written}” has no code such as F5.1.`);
-    else if (!item.known) problems.push(`${label}: unknown function code ${item.code}.`);
-    else if (!item.nameMatches) problems.push(`${label}: function “${item.written}”; ${item.code} is “${FUNCTION_NAMES[item.code]}”.`);
+    if (!item.code) functionProblems.push(`${label}: function “${item.written}” has no code such as F5.1.`);
+    else if (!item.known) functionProblems.push(`${label}: unknown function code ${item.code}.`);
+    else if (!item.nameMatches) functionProblems.push(`${label}: function “${item.written}”; ${item.code} is “${FUNCTION_NAMES[item.code]}”.`);
   }
-  if (modality.name === SPEECH_MODALITY && functions.length) problems.push(`${label} is Speech Content but has functions.`);
-  return { position, modality, description, spans, functions, problems };
+  if (modality.name === SPEECH_MODALITY && functions.length) functionProblems.push(`${label} is Speech Content but has functions.`);
+  problems.push(...functionProblems);
+  return { position, modality, description, spans, functions, problems, functionProblems };
 }
 
 /** Rows in time order: by the earliest span start, then end; rows without spans keep their order at the end. */
@@ -174,7 +177,7 @@ export function parseEvidenceJsonl(text) {
     const id = value.question_id;
     if (byId.has(id)) { duplicates.push({ number, question_id: id, first: byId.get(id).number }); return; }
     const rows = value.evidence_annotations.map((row, position) => parseRow(row, position + 1));
-    const record = { number, question_id: id, question: typeof value.question === "string" ? value.question : "", rows: sortRows(rows), problems: rows.flatMap((row) => row.problems) };
+    const record = { number, question_id: id, question: typeof value.question === "string" ? value.question : "", rows: sortRows(rows), problems: rows.flatMap((row) => row.problems), functionProblems: rows.flatMap((row) => row.functionProblems) };
     records.push(record);
     byId.set(id, record);
   });

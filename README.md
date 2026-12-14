@@ -115,6 +115,16 @@ An evidence annotation file lists, for each question, the evidence rows that ans
 5. With the **YouTube** source, click a bar or a row's ▶ to play that span: the player moves to `start_time` + the span start and pauses at the span end, to within the 50 ms the page polls at. **Loop** plays the span again; **Replay span** repeats the last one; clicking an empty part of a bar moves the player there; a playhead runs over the bars. **Play clip**, or moving the player elsewhere, cancels the stop at the span end. A span that runs past the clip end stops at the clip end, and one that starts at or after it is not played. The **Local file** source works the same way, with clip time as file time.
 6. The **Drive** player cannot be started or stopped by the page: the bars and rows are still shown, and a button switches the question to YouTube (or the local file) for span playback.
 
+## Display options in the address
+
+Options added to the page address change what the page shows, in both views. They never change stored data, imported files or exports, and they apply only while they are in the address.
+
+| Option | Effect |
+| --- | --- |
+| `?functions=off` | Function labels are left out: in **Annotate**, the function field, its category list and its help text, and the Function block of copied text; in **Browse**, the function chips and the warnings about function codes. Function text that is already stored stays in the project and in exports. |
+
+Join several options with `&`, for example `?view=browse&functions=off`.
+
 ## Download videos locally
 
 Use **Download video** for a full video or a selected range, a clip row’s download button for one saved clip, or **Download all** for a batch. Each request requires a destination: **Choose folder**, enter an existing absolute folder path, or explicitly select **Use default folder**. A batch chooses one folder and resolution, then queues all clips in time order.

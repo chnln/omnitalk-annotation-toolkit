@@ -4,6 +4,7 @@
  */
 import * as J from "./jsonl.js";
 import * as E from "./evidence.js";
+import { pageOptions } from "./core.js";
 
 const $ = (id) => document.getElementById(id);
 export const BROWSE_KEYS = { datasets: "omnitalk.browse.datasets.v1", prefs: "omnitalk.browse.prefs.v1", drive: "omnitalk.browse.drive.v1", evidence: "omnitalk.browse.evidence.v1" };
@@ -11,6 +12,8 @@ export const BROWSE_KEYS = { datasets: "omnitalk.browse.datasets.v1", prefs: "om
 export const STORAGE_BUDGET = 1_500_000;
 const SOURCES = { drive: "Drive", youtube: "YouTube", local: "Local file" };
 const VIDEO_EXTENSIONS = /\.(mp4|m4v|mov|webm|mkv)$/i;
+// Display options from the address (core.js): ?functions=off and ?ids=off. They change what the page shows, never the data.
+const OPTIONS = pageOptions(typeof location === "undefined" ? "" : location.search);
 
 let datasets = [];
 let activeId = null;
@@ -314,8 +317,8 @@ function evidenceReport() {
     const similar = join.unmatched.filter((item) => item.similar);
     if (similar.length) lines.push(`Differ only in case, “-” or “_”: ${listIds(similar.map((item) => `${item.question_id} ≈ ${item.similar}`), 10)}. Ids are not changed; fix them in the file if they are the same question.`);
   }
-  const problems = parsed.records.filter((record) => record.problems.length);
-  if (problems.length) lines.push(`${plural(problems.reduce((total, record) => total + record.problems.length, 0), "problem")} in the rows of ${plural(problems.length, "question")} (${listIds(problems.map((record) => record.question_id), 10)}); each question lists its own.`);
+  const problems = parsed.records.filter((record) => shownProblems(record).length);
+  if (problems.length) lines.push(`${plural(problems.reduce((total, record) => total + shownProblems(record).length, 0), "problem")} in the rows of ${plural(problems.length, "question")} (${listIds(problems.map((record) => record.question_id), 10)}); each question lists its own.`);
   const outside = E.spansOutsideClips(parsed, dataset.lines);
   if (outside.length) lines.push(`${plural(outside.length, "span")} ${outside.length === 1 ? "reaches" : "reach"} past the clip end: ${listIds(outside.map((item) => `${item.question_id} row ${item.row}`), 10)}.`);
   return lines;
@@ -479,6 +482,9 @@ function renderSources() {
   $("browse-evidence-status").title = evidence.name ? `From ${evidence.name}` : "";
   $("browse-evidence-clear").hidden = !evidence.parsed;
 }
+
+/** A record's row problems as the page lists them: without those about function labels when the labels are hidden. */
+const shownProblems = (record) => (OPTIONS.functions ? record.problems : record.problems.filter((message) => !record.functionProblems.includes(message)));
 
 /** The evidence record of a QA line, joined by exact question_id. */
 const evidenceFor = (line) => (evidence.parsed && typeof line?.data?.question_id === "string" ? evidence.parsed.byId.get(line.data.question_id) ?? null : null);
@@ -1277,7 +1283,7 @@ function renderEvidence(line, source, sources, dataset) {
       card.append(bar.node);
     }
     card.append(el("p", `ev-desc${row.description.trim() ? "" : " empty"}`, row.description.trim() || "No description."));
-    if (row.functions.length) {
+    if (OPTIONS.functions && row.functions.length) {
       const list = el("div", "ev-functions");
       for (const item of row.functions) {
         const chipNode = el("span", `ev-fn${item.known ? "" : " unknown"}`);
@@ -1294,7 +1300,7 @@ function renderEvidence(line, source, sources, dataset) {
   const heading = el("span", "form-label", "Evidence");
   heading.append(el("span", "optional", `${plural(record.rows.length, "row")} · clip time, 00:00.000 = start_time · ${evidence.name}`));
   const problems = el("div", "field-problems");
-  fillProblems(problems, record.problems.map((message) => ({ level: "warning", message: message[0].toUpperCase() + message.slice(1) })));
+  fillProblems(problems, shownProblems(record).map((message) => ({ level: "warning", message: message[0].toUpperCase() + message.slice(1) })));
   const list = el("div", "ev-rows");
   list.append(...cards);
   if (!record.rows.length) list.append(el("p", "browse-note", "This question has an empty evidence list."));
@@ -1555,6 +1561,7 @@ window.addEventListener("beforeunload", (event) => {
   if ((storageBlocked || datasetsUnsaved) && datasets.some((item) => item.lines.some(J.isEdited))) { event.preventDefault(); event.returnValue = ""; }
 });
 
+if (!OPTIONS.functions) $("browse-evidence-import").title = "Import an evidence annotation file (JSONL): evidence rows with time spans, joined to the QA file by question_id";
 restore();
 renderFormat();
 setTab(prefs.tab, false);
