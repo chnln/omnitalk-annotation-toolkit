@@ -1479,7 +1479,8 @@ test("Browse joins an evidence file to the open QA file, marks and filters quest
   // The first question: rows beside the player in time order, the timeline under it.
   const cards = h.node("browse-evidence").querySelectorAll(".ev-row");
   assert.deepEqual(cards.map((card) => card.dataset.row), ["2", "1", "3"], "rows are sorted by their first span");
-  assert.match(cards[0].textContent, /Gaze.*00:00:06\.000–00:00:09\.500.*F2\.1Speaker Resolution/);
+  assert.match(cards[0].textContent, /Gaze.*00:06\.000–00:09\.500.*F2\.1Speaker Resolution/);
+  assert.doesNotMatch(cards[0].textContent, /00:00:06/, "times under one hour are shown as MM:SS.mmm");
   assert.equal(cards[2].querySelectorAll(".ev-seg").length, 2, "one bar per span");
   assert.equal(h.node("browse-video").querySelectorAll(".evidence-strip").length, 1);
   assert.equal(h.node("browse-video").querySelector(".ev-overview").querySelectorAll(".ev-seg").length, 4);
@@ -1490,7 +1491,7 @@ test("Browse joins an evidence file to the open QA file, marks and filters quest
   await cards[0].querySelector(".ev-seg").fire("click");
   assert.equal(player.time, 16);
   assert.equal(player.played, 1);
-  assert.match(h.node("browse-video").querySelector(".ev-current").textContent, /Row 2 · Gaze · 00:00:06\.000–00:00:09\.500/);
+  assert.match(h.node("browse-video").querySelector(".ev-current").textContent, /Row 2 · Gaze · 00:06\.000–00:09\.500/);
 
   // The evidence filter only appears with an evidence file.
   assert.equal(h.node("browse-evidence-filter").hidden, false);

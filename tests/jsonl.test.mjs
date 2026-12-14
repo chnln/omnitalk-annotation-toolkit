@@ -154,6 +154,14 @@ test("Drive mappings: object form, Drive listing form with folders, duplicates a
   assert.equal(j.crossedClipEnd(null, 92, 91.55), false);
 });
 
+test("times on the page drop the hours under one hour; files keep HH:MM:SS.mmm", () => {
+  assert.equal(j.formatShortClock(4300), "00:04.300");
+  assert.equal(j.formatShortClock(3599999), "59:59.999");
+  assert.equal(j.formatShortClock(3600000), "01:00:00.000");
+  assert.equal(j.formatShortClock(0), "00:00.000");
+  assert.equal(j.formatClock(4300), "00:00:04.300");
+});
+
 test("JSONL_FORMAT.md matches the spec the validator and Format tab use", () => {
   const doc = read("../JSONL_FORMAT.md");
   assert.ok(doc.includes(`**Format version: v${j.FORMAT_VERSION}**`));

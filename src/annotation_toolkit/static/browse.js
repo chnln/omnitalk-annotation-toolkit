@@ -917,7 +917,7 @@ function renderVideo() {
   const links = el("div", "browse-video-links");
   if (sources.yt) {
     const start = J.parseClock(line.data.start_time);
-    links.append(link(`YouTube at ${start === null ? "0:00" : J.formatClock(start).replace(/\.\d+$/, "")} ↗`, sources.yt.watch));
+    links.append(link(`YouTube at ${start === null ? "0:00" : J.formatShortClock(start).replace(/\.\d+$/, "")} ↗`, sources.yt.watch));
     links.append(el("span", "mono browse-video-url", sources.yt.watch));
   }
   if (sources.driveId) links.append(link("Open in Drive ↗", J.driveViewUrl(sources.driveId)));
@@ -1007,7 +1007,7 @@ function youtubePlayer(stage, sources) {
     clipTrack.append(clipFill);
     seekOn(clipTrack, () => start, () => end);
     const labels = el("div", "clip-track-labels mono");
-    labels.append(el("span", "", J.formatClock(startMs)), el("span", "clip-track-caption", `Clip · ${((endMs - startMs) / 1000).toFixed(3)} s`), el("span", "", J.formatClock(endMs)));
+    labels.append(el("span", "", J.formatShortClock(startMs)), el("span", "clip-track-caption", `Clip · ${((endMs - startMs) / 1000).toFixed(3)} s`), el("span", "", J.formatShortClock(endMs)));
     bar.append(clipTrack, labels);
   }
   const whole = track("clip-track-whole", "Position in the whole video");
@@ -1017,7 +1017,7 @@ function youtubePlayer(stage, sources) {
   seekOn(whole, () => 0, () => session.duration);
   const wholeLabels = el("div", "clip-track-labels mono");
   const wholeEnd = el("span", "", "");
-  wholeLabels.append(el("span", "", "00:00:00.000"), el("span", "clip-track-caption", "Whole video · the band is the clip"), wholeEnd);
+  wholeLabels.append(el("span", "", "00:00.000"), el("span", "clip-track-caption", "Whole video · the band is the clip"), wholeEnd);
   bar.append(whole, wholeLabels);
 
   const session = { player: null, ready: false, previous: null, aligned: false, duration: 0, timer: null };
@@ -1052,14 +1052,14 @@ function youtubePlayer(stage, sources) {
     }
     session.previous = now;
     const inClip = end !== null && now >= start - 0.0005 && now <= end + 0.0005;
-    readout.textContent = `${J.formatClock(now * 1000)}${end === null ? "" : inClip ? ` · clip ${J.formatClock((now - start) * 1000)}` : now < start ? " · before the clip" : " · after the clip"}`;
+    readout.textContent = `${J.formatShortClock(now * 1000)}${end === null ? "" : inClip ? ` · clip ${J.formatShortClock((now - start) * 1000)}` : now < start ? " · before the clip" : " · after the clip"}`;
     bar.classList.toggle("outside", end !== null && !inClip);
     if (clipFill) clipFill.style.width = percent((now - start) / (end - start));
     if (session.duration > 0) {
       range.style.left = percent(start / session.duration);
       range.style.width = end === null ? "2px" : `max(3px, ${percent((end - start) / session.duration)})`;
       playhead.style.left = percent(now / session.duration);
-      wholeEnd.textContent = J.formatClock(session.duration * 1000);
+      wholeEnd.textContent = J.formatShortClock(session.duration * 1000);
     }
   };
   youTubeApi().then((YT) => {
@@ -1168,7 +1168,7 @@ function updateSpanControls() {
   const ui = spans.ui;
   if (!ui?.current) return;
   ui.replay.disabled = !spans.active;
-  ui.current.textContent = spans.active ? `${spans.active.label} · ${J.formatClock(spans.active.start * 1000)}–${J.formatClock(spans.active.end * 1000)}` : "Click a bar to play its span.";
+  ui.current.textContent = spans.active ? `${spans.active.label} · ${J.formatShortClock(spans.active.start * 1000)}–${J.formatShortClock(spans.active.end * 1000)}` : "Click a bar to play its span.";
 }
 
 /** A plain <video> of the clip file: clip time is file time. */
@@ -1184,7 +1184,7 @@ function localSpanPlayer(video) {
   spans.timer = setInterval(() => { if (spans.adapter === adapter && adapter.ready()) spanTick(video.currentTime); }, 50);
 }
 
-const spanText = (span) => `${J.formatClock(span.startMs)}–${J.formatClock(span.endMs)}`;
+const spanText = (span) => `${J.formatShortClock(span.startMs)}–${J.formatShortClock(span.endMs)}`;
 
 /**
  * Evidence for the shown question: the rows go beside the player (in #browse-evidence), the timeline of all rows and
@@ -1215,7 +1215,7 @@ function renderEvidence(line, source, sources, dataset) {
     playSpan({ ...range, label: `Row ${row.position} · ${row.modality.name}` });
     return true;
   };
-  const original = (span) => (startMs === null ? "" : `Original video ${J.formatClock(E.toOriginalMs(startMs, span.startMs))}–${J.formatClock(E.toOriginalMs(startMs, span.endMs))}`);
+  const original = (span) => (startMs === null ? "" : `Original video ${J.formatShortClock(E.toOriginalMs(startMs, span.startMs))}–${J.formatShortClock(E.toOriginalMs(startMs, span.endMs))}`);
   const groupClass = (row) => row.modality.group ?? "other";
 
   const track = (className, label) => {
@@ -1266,7 +1266,7 @@ function renderEvidence(line, source, sources, dataset) {
     const outside = row.spans.filter((span) => E.spanOutside(span, lengthMs));
     if (outside.length) {
       const tag = el("span", "line-badge error", "Outside clip");
-      tag.title = `${outside.map(spanText).join(", ")} reaches past the clip, which is ${J.formatClock(lengthMs)} long. The bar is cut off and playback stops at the clip end.`;
+      tag.title = `${outside.map(spanText).join(", ")} reaches past the clip, which is ${J.formatShortClock(lengthMs)} long. The bar is cut off and playback stops at the clip end.`;
       head.append(tag);
     }
     card.append(head);
@@ -1291,7 +1291,7 @@ function renderEvidence(line, source, sources, dataset) {
     return card;
   });
   const heading = el("span", "form-label", "Evidence");
-  heading.append(el("span", "optional", `${plural(record.rows.length, "row")} · clip time, 00:00:00.000 = start_time · ${evidence.name}`));
+  heading.append(el("span", "optional", `${plural(record.rows.length, "row")} · clip time, 00:00.000 = start_time · ${evidence.name}`));
   const problems = el("div", "field-problems");
   fillProblems(problems, record.problems.map((message) => ({ level: "warning", message: message[0].toUpperCase() + message.slice(1) })));
   const list = el("div", "ev-rows");
@@ -1313,7 +1313,7 @@ function renderEvidence(line, source, sources, dataset) {
   });
   overview.node.append(overview.head);
   const labels = el("div", "clip-track-labels mono");
-  labels.append(el("span", "", "00:00:00.000"), el("span", "clip-track-caption", lengthMs === null ? "Clip time · the clip's length is unknown; the bar ends at the last span" : playable ? "Clip time · click a bar to play its span" : "Clip time"), el("span", "", J.formatClock(scale)));
+  labels.append(el("span", "", "00:00.000"), el("span", "clip-track-caption", lengthMs === null ? "Clip time · the clip's length is unknown; the bar ends at the last span" : playable ? "Clip time · click a bar to play its span" : "Clip time"), el("span", "", J.formatShortClock(scale)));
   strip.append(stripHead, overview.node, labels);
   if (playable) {
     const controls = el("div", "ev-controls");
