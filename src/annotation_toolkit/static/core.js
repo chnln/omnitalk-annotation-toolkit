@@ -47,6 +47,40 @@ export function formatTime(value, { milliseconds = false } = {}) {
   return milliseconds ? `${clock}.${String(ticks % 1000).padStart(3, "0")}` : clock;
 }
 
+/**
+ * Steps of the player's buttons, in seconds. The frame step is a fixed length: the YouTube player does not report a
+ * frame rate, so it is one frame at 25 fps. At 30 fps it sometimes skips a frame, at 24 fps it sometimes stays on one.
+ */
+export const PLAYER_STEPS = { skip: 5, fine: 0.1, frame: 0.04 };
+
+/** Where a step from `from` leads: a whole millisecond, not before 0 and not past the end of the video when its length is known. */
+export function steppedTime(from, step, duration = null) {
+  const to = Math.round((from + step) * 1000) / 1000;
+  return Math.max(0, Math.min(duration ?? Infinity, to));
+}
+
+/**
+ * The position to go by while our own seek may still be on its way. A player seeks asynchronously and goes on
+ * reporting where it was for a moment, so a time read right after a seek would be the old one. `pending` is the seek:
+ * the time asked for, whether the video was playing (`moving`), and the player's reading when it was asked (`from`).
+ * The time asked for is used until the player reports it. A paused video has arrived when it reports that very time;
+ * a playing one, when its reading is within a quarter of a second before that time or no further on than playback
+ * (at most 2×) can have taken it. A seek of under a quarter of a second fits that while the player still reports
+ * the old position, so for the first quarter of a second a reading that playback from `from` explains is taken for
+ * the old position. After 2 s the player's reading is used whatever it is. Returns the position and whether the
+ * seek has arrived.
+ */
+export function positionAfterSeek({ reported, pending, waitedMs }) {
+  if (!pending) return { time: reported, arrived: true };
+  if (!Number.isFinite(reported)) return { time: pending.time, arrived: false };
+  const ahead = reported - pending.time;
+  const playedOn = waitedMs / 1000 * 2;
+  const sinceAsked = reported - pending.from;
+  const maybeOld = waitedMs <= 250 && Number.isFinite(sinceAsked) && sinceAsked > -0.0005 && sinceAsked <= playedOn + 0.05;
+  const arrived = waitedMs > 2000 || (pending.moving ? !maybeOld && ahead > -0.25 && ahead <= playedOn + 0.25 : Math.abs(ahead) < 0.0005);
+  return { time: arrived ? reported : pending.time, arrived };
+}
+
 function parseLinkTime(value) {
   if (value === null) return 0;
   if (/^\d+(?:\.\d+)?$/.test(value)) return seconds(Number(value), "Link start time");
