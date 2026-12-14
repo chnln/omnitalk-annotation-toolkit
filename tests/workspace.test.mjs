@@ -11,6 +11,9 @@ const appSource = readFileSync(new URL("../src/annotation_toolkit/static/app.js"
 // The Browse view's module, run in the same page as app.js when a test asks for it.
 const browseSource = readFileSync(new URL("../src/annotation_toolkit/static/browse.js", import.meta.url), "utf8")
   .replace(/^import\s+[\s\S]*?from\s+["'][^"']+["'];\s*/gm, "").replace(/^export /gm, "");
+// The timeline module builds page elements, so it runs in the page as well; its exports become the object T.
+const timelineSource = readFileSync(new URL("../src/annotation_toolkit/static/timeline.js", import.meta.url), "utf8");
+const timelineModule = `globalThis.T = (() => {\n${timelineSource.replace(/^export /gm, "")}\nreturn { ${[...timelineSource.matchAll(/^export function (\w+)/gm)].map((match) => match[1]).join(", ")} };\n})();`;
 const html = readFileSync(new URL("../src/annotation_toolkit/static/index.html", import.meta.url), "utf8");
 const PROJECTS = "omnitalk.annotation.projects.v2";
 const storedProject = (h, index = 0) => JSON.parse(h.storage.get(PROJECTS)).projects[index];
@@ -141,6 +144,7 @@ function workspace(savedStorage = [], { mode = "local", failSidebarStorage = fal
       openAll: () => downloadOpens.push({ video_id: getVideo()?.video_id, clips: getClips() }),
     }),
   });
+  vm.runInContext(timelineModule, context, { filename: "timeline.js" });
   vm.runInContext(`${appSource}\nglobalThis.workspaceAPI = {
     addVideo, selectVideo, editClip, saveClip, exportProject,
     state: () => ({ project, activeId, editingId, drafts, player, playerReady, mediaDuration, playerGeneration, storageBlocked, memoryNeedsBackup }),
