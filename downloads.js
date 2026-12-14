@@ -135,8 +135,10 @@ export function initDownloads({ getVideo, getRange, getClips }) {
   showMore.hidden = true;
   const panelFooter = element("p", "downloads-footer", "Progress updates automatically every 1.5 seconds while downloads are active. Refresh downloads checks the latest progress; it does not restart or retry downloads. History lasts while this local server is running.");
   panel.append(panelHeading, refreshFeedback, connectionNotice, jobList, showMore, panelFooter);
-  const clipsCard = document.querySelector(".clips-card");
-  clipsCard.after(panel);
+  // Under the player, where it shows whichever panel is open; a page without that place keeps it after the clip list.
+  const mount = document.getElementById("downloads-mount");
+  if (mount) mount.append(panel);
+  else document.querySelector(".clips-card").after(panel);
 
   function error(message = "") {
     find("download-error").textContent = message;
