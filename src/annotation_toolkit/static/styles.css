@@ -275,15 +275,17 @@ body.sidebar-collapsed .sidebar-clips { display:none; }
     .workspace .player-stage { max-height:55cqh; }
   }
 }
-/* One column with enough height to share: the video card stays at the top while the panels scroll under it. The height is the
-   view's own, after the bars and notices above it, and the player takes a quarter of it, so the panels keep the larger part.
-   With less height the card scrolls away with the page. */
+/* One column with enough height to share: the video card stays at the top while the panels scroll under it. app.js (fitPlayer)
+   sets player-fixed only while a video is loaded and the panels keep about 200 px in view under the card, measured after
+   everything that takes room (a storage warning, a player notice, a link error), and sets the player's height to a quarter
+   of the room. Otherwise the card scrolls away with the page. The footer's Shortcuts button is also the Help button in the
+   top bar and the ? key, so the footer can go; the copy buttons stay. */
 @media(min-width:721px) {
-  @container annotate (max-width:899.98px) and (min-height:500px) {
-    .workspace-player { display:contents; }
-    .workspace .video-card { position:sticky; top:0; z-index:4; box-shadow:0 6px 10px -6px #23302a33; }
-    .workspace .player-stage { aspect-ratio:auto; height:clamp(130px, 25cqh, 300px); min-height:0; max-height:none; }
-    .workspace .video-card-footer, .workspace.has-video .video-copy-actions { display:none; }
+  @container annotate (max-width:899.98px) {
+    .workspace.player-fixed .workspace-player { display:contents; }
+    .workspace.player-fixed .video-card { position:sticky; top:0; z-index:4; box-shadow:0 6px 10px -6px #23302a33; }
+    .workspace.player-fixed .player-stage { aspect-ratio:auto; height:var(--fixed-stage-height, 130px); min-height:0; max-height:none; }
+    .workspace.player-fixed .video-card-footer { display:none; }
   }
 }
 /* A narrow window: the library is a strip across the top, so the current video's clips are not listed in it (the bar above the panels switches clips). */

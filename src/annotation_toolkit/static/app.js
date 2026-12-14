@@ -620,6 +620,7 @@ function renderCurrentVideo() {
   $("video-empty").hidden = !!video;
   $("workspace").classList.toggle("has-video", !!video); // the hint under the link field is for the empty page
   $("youtube-mount").hidden = !video;
+  schedulePlayerFit(); // with no video the card is never fixed
   renderVideos();
   restoreDraft();
   renderClips();
@@ -1191,6 +1192,34 @@ if (typeof ResizeObserver !== "undefined") {
 } else {
   window.addEventListener("resize", resizeQAFields);
 }
+
+/**
+ * One-column layout: the video card stays at the top of the workspace only while a video is loaded and the panels keep
+ * PANEL_ROOM px in view under it (the rules are in styles.css, under player-fixed, and apply only in that layout). The
+ * room is measured, so whatever makes it smaller or the card taller (a storage warning, a player notice with Retry, a
+ * link error, a low window) lets the card scroll with the page instead. The card's fixed height is worked out the same
+ * way whether it is fixed or not, so the choice does not flip back and forth.
+ */
+const PANEL_ROOM = 200;
+const layoutObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => schedulePlayerFit());
+let playerFitPending = false;
+function fitPlayer() {
+  playerFitPending = false;
+  const workspace = $("workspace");
+  const room = workspace.clientHeight;
+  const stageHeight = Math.round(Math.min(300, Math.max(130, room / 4)));
+  const fixedHeight = $("video-card").offsetHeight - $("player-stage").offsetHeight - $("video-card-footer").offsetHeight + stageHeight;
+  workspace.style.setProperty("--fixed-stage-height", `${stageHeight}px`);
+  workspace.classList.toggle("player-fixed", Boolean(currentVideo()) && room - fixedHeight >= PANEL_ROOM);
+}
+/** Fits the card once the layout has settled, outside the observer's callback (a size change there would be reported late). */
+function schedulePlayerFit() {
+  if (!layoutObserver || playerFitPending) return; // without a layout engine there is nothing to measure
+  playerFitPending = true;
+  setTimeout(fitPlayer, 0);
+}
+layoutObserver?.observe($("workspace")); // the window, the library, the storage warning
+layoutObserver?.observe($("video-card")); // notices and errors in the card
 
 // Question drafts are part of the project: every edit is persisted immediately.
 function qaClip() { return currentVideo()?.clips.find(c => c.id === qaClipId); }

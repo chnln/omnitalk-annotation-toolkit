@@ -99,7 +99,7 @@
         <div class="storage-warning" id="storage-warning" role="alert" hidden><span id="storage-warning-text"></span><button class="text-button" id="recover-storage" hidden>Download original draft</button></div>
         <div class="workspace" id="workspace">
         <div class="workspace-player" id="workspace-player">
-          <section class="video-card" aria-labelledby="video-section-heading">
+          <section class="video-card" id="video-card" aria-labelledby="video-section-heading">
             <div class="video-card-heading"><h2 id="video-section-heading" class="sr-only">Video</h2><form id="source-form" class="source-loader" aria-label="Load a YouTube video"><div class="url-field"><svg class="icon"><use href="#i-link"/></svg><input id="source-url" aria-label="YouTube video link" placeholder="Paste a YouTube video link…" autocomplete="off" spellcheck="false" required></div><button type="submit" class="button primary">Load video<svg class="icon"><use href="#i-arrow"/></svg></button></form><a id="source-link" class="subtle-link" target="_blank" rel="noopener" hidden>Original video<svg class="icon"><use href="#i-external"/></svg></a></div>
             <div class="source-helper"><span>Supports video links, short links, Shorts, and video IDs</span><button type="button" class="text-button" id="load-example">Try an example <span aria-hidden="true">↗</span></button></div>
             <p class="field-error" id="source-error" role="alert" hidden></p>
@@ -115,7 +115,7 @@
               <div class="clip-timeline" id="clip-timeline" aria-label="Annotated ranges"></div>
               <div class="timeline-labels"><span>00:00</span><span id="timeline-middle">--:--</span><span id="timeline-end">--:--</span></div>
             </div>
-            <div class="video-card-footer"><span class="status-dot muted"></span><span id="player-footnote">Playback needs internet · Times can also be entered manually</span><button class="text-button keyboard-help" id="keyboard-help">Shortcuts <kbd>?</kbd></button></div>
+            <div class="video-card-footer" id="video-card-footer"><span class="status-dot muted"></span><span id="player-footnote">Playback needs internet · Times can also be entered manually</span><button class="text-button keyboard-help" id="keyboard-help">Shortcuts <kbd>?</kbd></button></div>
           </section>
           <section class="timeline-card" id="evidence-timeline" aria-label="Evidence timeline of the current question" hidden></section>
           <div id="downloads-mount"></div>
